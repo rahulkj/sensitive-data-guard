@@ -3,6 +3,14 @@
 # machine-wide git pre-commit hook. Safe to re-run (idempotent).
 set -euo pipefail
 
+echo "==> License"
+echo "    This software is proprietary (LICENSE in this repo) and is licensed for"
+echo "    personal/internal non-commercial use only. It may not be reproduced,"
+echo "    distributed, or sold. Any commercial use requires the Licensor's prior"
+echo "    written consent (contact rahulkj@gmail.com). By continuing you accept"
+echo "    the license terms."
+echo ""
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_NAME="sensitive-data-guard"
 GIT_HOOKS_DIR="${GIT_HOOKS_DIR:-$HOME/.git-hooks}"

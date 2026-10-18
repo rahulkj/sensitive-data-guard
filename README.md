@@ -4,6 +4,14 @@ Helps stop customer-specific sensitive information (secrets, internal infra deta
 customer names, PII) from ending up in git commits, docs, exported repos, or AI chat
 tools (Claude Code, Cursor, and anything else pointed at `~/.agent/skills`).
 
+> **License.** The Software is proprietary and is licensed, not sold, under the
+> terms of the [LICENSE](./LICENSE) file in this repository. You may clone, install,
+> and use it for your own personal or internal, **non-commercial** purposes. You may
+> **not** reproduce, distribute, sell, sublicense, or create derivative works from
+> it. **Any commercial use requires the Licensor's prior written consent** — see
+> Section 4 of the license and contact `rahulkj@gmail.com`. This is not an
+> open-source license.
+
 ## What it installs
 
 1. **An agent skill** (`sensitive-data-guard`) — on-demand and automatically-triggered

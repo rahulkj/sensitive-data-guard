@@ -1,0 +1,452 @@
+                    SENSITIVE-DATA-GUARD
+              PROPRIETARY SOFTWARE LICENSE AGREEMENT
+                         (Non-Commercial)
+
+Effective Date: October 17, 2026
+
+This Proprietary Software License Agreement (this "Agreement") is a legal agreement
+between you, whether an individual or a legal entity ("Licensee" or "you"), and
+Rahul Jain, an individual residing in the State of Texas, United States of America
+("Licensor" or "Rahul Jain"), for the software product identified as
+"sensitive-data-guard," including all source code, scripts, documentation, rules,
+configuration files, and any updates, modifications, or derivative works thereof
+(collectively, the "Software").
+
+BY CLONING, DOWNLOADING, INSTALLING, COPYING, OR OTHERWISE USING THE SOFTWARE, YOU
+ACKNOWLEDGE THAT YOU HAVE READ, UNDERSTOOD, AND AGREE TO BE BOUND BY THE TERMS AND
+CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE TO THESE TERMS, DO NOT CLONE,
+DOWNLOAD, INSTALL, COPY, OR USE THE SOFTWARE IN ANY MANNER.
+
+THIS SOFTWARE IS LICENSED, NOT SOLD. THE LICENSOR RETAINS ALL RIGHT, TITLE, AND
+INTEREST IN AND TO THE SOFTWARE, INCLUDING ALL INTELLECTUAL PROPERTY RIGHTS
+THEREIN. THIS AGREEMENT DOES NOT CONVEY TO YOU ANY OWNERSHIP INTEREST IN THE
+SOFTWARE.
+
+THIS IS NOT AN OPEN-SOURCE LICENSE. THE SOFTWARE IS NOT LICENSED UNDER THE TERMS
+OF ANY OPEN-SOURCE INITIATIVE LICENSE, AND NO RIGHTS ARE GRANTED HEREUNDER BEYOND
+THOSE EXPRESSLY SET FORTH IN SECTION 2.
+
+
+================================================================================
+1.  DEFINITIONS
+================================================================================
+
+1.1  "Commercial Use" means any use, reproduction, distribution, or exploitation of
+     the Software, in whole or in part, that is intended for or directed toward
+     commercial advantage or monetary compensation, including but not limited to:
+
+     (a) use of the Software in connection with a product, service, or activity
+         that is sold, licensed, leased, or otherwise monetized;
+     (b) use of the Software by or on behalf of any person or entity for which
+         such use generates revenue, whether directly or indirectly;
+     (c) distribution, sublicensing, or making available of the Software, or of
+         any Derivative Work thereof, to any third party for consideration or
+         as part of a commercial offering;
+     (d) use of the Software to provide services to any third party for a fee;
+         and
+     (e) any other use from which you, or any person or entity on whose behalf you
+         act, receives or expects to receive money, barter, or other
+         consideration.
+
+1.2  "Derivative Work" means any work that is based upon the Software, in whole or
+     in part, including any modification, translation, abridgment, condensation,
+     expansion, or any other form in which the Software may be recast,
+     transformed, or adapted, and that, if prepared without authorization, would
+     constitute copyright infringement.
+
+1.3  "Internal Use" means use of the Software by you solely for your own personal
+     or internal business purposes, without any Commercial Use, distribution, or
+     disclosure to any third party.
+
+1.4  "Written Consent" means a written instrument, signed or otherwise authorized
+     by the Licensor, expressly granting permission for the specific Commercial
+     Use described therein. Written Consent may be granted, withheld, conditioned,
+     or revoked in the Licensor's sole and absolute discretion.
+
+
+================================================================================
+2.  GRANT OF LICENSE
+================================================================================
+
+2.1  Subject to the terms and conditions of this Agreement, the Licensor hereby
+     grants to you a limited, non-exclusive, non-transferable, non-sublicensable,
+     revocable license to:
+
+     (a) clone and download one (1) copy of the Software from the Licensor's
+         repository or other distribution point designated by the Licensor;
+     (b) install and use the Software solely for your own Internal Use; and
+     (c) view and study the source code of the Software for the purpose of
+         understanding its operation.
+
+2.2  This grant is personal to you. It does not extend to any parent, subsidiary,
+     affiliate, successor, or assign of yours, except as expressly permitted
+     under Section 15.
+
+2.3  The license granted in Section 2.1 is granted solely for non-commercial
+     purposes. Any use of the Software that constitutes Commercial Use requires
+     the prior Written Consent of the Licensor, as set forth in Section 4.
+
+
+================================================================================
+3.  LICENSE RESTRICTIONS
+================================================================================
+
+3.1  Except as expressly permitted by this Agreement or by applicable law that
+     cannot be waived by contract, you shall not, and shall not permit any third
+     party to:
+
+     (a) REPRODUCE the Software, in whole or in part, in any form or medium,
+         whether by copying, mirroring, framing, or any other means, except for
+         a single archival copy made solely for backup purposes, provided that
+         such copy retains all copyright, proprietary, and restrictive notices
+         contained in the original;
+
+     (b) DISTRIBUTE, PUBLISH, DISPLAY, TRANSMIT, SUBLICENSE, SELL, RENT, LEASE,
+         OR OTHERWISE MAKE AVAILABLE the Software, or any portion thereof, to
+         any third party, whether for consideration or without consideration,
+         and whether by physical delivery, electronic transmission, network
+         access, service bureau, or any other means;
+
+     (c) CREATE, PREPARE, OR ASSIST IN THE CREATION OF any Derivative Work of the
+         Software, or merge, combine, or integrate the Software or any portion
+         thereof with any other software, except to the minimum extent
+         technically necessary to use the Software as permitted under
+         Section 2.1(b);
+
+     (d) MODIFY, ADAPT, TRANSLATE, OR ALTER the Software or any portion thereof,
+         or remove, obscure, or alter any copyright notice, trademark, or other
+         proprietary rights notice affixed to or contained within the Software;
+
+     (e) REVERSE ENGINEER, DECOMPILE, DISASSEMBLE, OR OTHERWISE ATTEMPT TO DERIVE
+         THE SOURCE CODE, ALGORITHMS, DATA STRUCTURES, OR UNDERLYING IDEAS OF
+         THE SOFTWARE, except to the extent that such restriction is expressly
+         prohibited by applicable mandatory law;
+
+     (f) USE THE SOFTWARE FOR ANY COMMERCIAL USE without the prior Written
+         Consent of the Licensor as required by Section 4;
+
+     (g) USE THE SOFTWARE in any manner that violates any applicable law,
+         regulation, or third-party right, or that could reasonably be expected
+         to subject the Licensor to any claim, demand, or liability;
+
+     (h) REMOVE, MODIFY, OR CIRCUMVENT any technical protection measure, license
+         key, or usage restriction that may be included in the Software; or
+
+     (i) REPRESENT, EXPRESSLY OR IMPLIEDLY, THAT YOU ARE AN AGENT, PARTNER, OR
+         AFFILIATE OF THE LICENSOR, OR THAT YOU ARE AUTHORIZED TO GRANT ANY
+         LICENSE OR RIGHT IN THE SOFTWARE ON THE LICENSOR'S BEHALF.
+
+3.2  You acknowledge that the Software contains valuable trade secrets and
+     proprietary information of the Licensor, and that the restrictions in this
+     Section 3 are essential to the protection of those rights. You shall take
+     all reasonable measures to protect the confidentiality of the Software and
+     to prevent any unauthorized use or disclosure thereof.
+
+
+================================================================================
+4.  COMMERCIAL USE; WRITTEN CONSENT
+================================================================================
+
+4.1  NO COMMERCIAL USE. The Software may not be used for any Commercial Use
+     unless and until you have obtained the prior Written Consent of the
+     Licensor. Any Commercial Use without such Written Consent constitutes a
+     material breach of this Agreement and an infringement of the Licensor's
+     intellectual property rights.
+
+4.2  REQUEST FOR CONSENT. To request Written Consent for a Commercial Use, you
+     must submit a written request to the Licensor at the address set forth in
+     Section 17, which request shall include, at a minimum:
+
+     (a) your full legal name, and if applicable, the legal name and form of
+         organization of the entity on whose behalf you act;
+     (b) a complete and accurate description of the proposed Commercial Use,
+         including the nature of the product, service, or activity, the intended
+         users or customers, and the manner in which the Software will be used;
+     (c) the consideration, if any, that you receive or expect to receive in
+         connection with the proposed Commercial Use;
+     (d) the duration for which the consent is sought; and
+     (e) any other information that the Licensor may reasonably request.
+
+4.3  DISCRETION. The Licensor may, in the Licensor's sole and absolute discretion,
+     grant, condition, limit, or deny any request for Written Consent, and any
+     such consent shall be valid only to the extent and for the duration
+     expressly stated therein. The Licensor shall have no obligation to respond
+     to any request, and the absence of a response shall not be construed as
+     consent.
+
+4.4  CONSIDERATION. The Licensor may require, as a condition of any Written
+     Consent, the payment of a license fee, royalty, or other consideration in
+     such amount and on such terms as the Licensor may determine in the
+     Licensor's sole discretion.
+
+4.5  REVOCATION. Any Written Consent granted under this Section 4 may be
+     revoked by the Licensor at any time, with or without cause, upon written
+     notice to you, in which case the license granted under Section 2 shall
+     automatically terminate to the extent of the revoked consent.
+
+
+================================================================================
+5.  INTELLECTUAL PROPERTY RIGHTS
+================================================================================
+
+5.1  OWNERSHIP. The Software, including all copies, modifications, and Derivative
+     Works thereof, and all intellectual property rights therein, including
+     copyrights, patents, trade secrets, trademarks, and all other proprietary
+     rights, are and shall remain the sole and exclusive property of the
+     Licensor. This Agreement does not transfer to you any ownership interest in
+     the Software.
+
+5.2  COPYRIGHT. The Software is protected by the copyright laws of the United
+     States of America and by international copyright treaties and conventions.
+     All rights not expressly granted to you under this Agreement are reserved
+     by the Licensor.
+
+5.3  TRADEMARKS. The name "sensitive-data-guard," the Licensor's name, and any
+     associated logos or marks are trademarks or service marks of the Licensor.
+     Nothing in this Agreement grants you any right to use any such mark without
+     the prior written consent of the Licensor.
+
+5.4  FEEDBACK. If you provide the Licensor with any suggestion, idea,
+     enhancement, recommendation, correction, or other feedback regarding the
+     Software ("Feedback"), you hereby assign to the Licensor all right, title,
+     and interest in and to such Feedback, and the Licensor shall be free to use,
+     disclose, reproduce, license, and otherwise exploit such Feedback without
+     restriction, attribution, or compensation to you.
+
+
+================================================================================
+6.  THIRD-PARTY COMPONENTS
+================================================================================
+
+6.1  The Software may rely upon or be used in conjunction with third-party
+     software, libraries, or services ("Third-Party Components"). Such
+     Third-Party Components are not part of the Software, are not licensed under
+     this Agreement, and are subject to their own respective license terms. The
+     Licensor makes no representation or warranty regarding any Third-Party
+     Component, and you are solely responsible for complying with the terms
+     applicable to any Third-Party Component that you use.
+
+
+================================================================================
+7.  DISCLAIMER OF WARRANTY
+================================================================================
+
+7.1  THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE," WITHOUT WARRANTY OF
+     ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE.
+
+7.2  TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR EXPRESSLY
+     DISCLAIMS ALL WARRANTIES, INCLUDING ANY IMPLIED WARRANTIES OF
+     MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND
+     NON-INFRINGEMENT, AND ANY WARRANTIES ARISING FROM COURSE OF DEALING,
+     COURSE OF PERFORMANCE, OR USAGE OF TRADE.
+
+7.3  THE LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL MEET YOUR
+     REQUIREMENTS, THAT THE OPERATION OF THE SOFTWARE WILL BE UNINTERRUPTED OR
+     ERROR-FREE, OR THAT ANY DEFECT IN THE SOFTWARE WILL BE CORRECTED. THE
+     LICENSOR DOES NOT WARRANT THE ACCURACY, COMPLETENESS, OR RELIABILITY OF
+     ANY RESULTS OBTAINED THROUGH THE USE OF THE SOFTWARE.
+
+7.4  YOU ACKNOWLEDGE THAT THE SOFTWARE IS A SECURITY TOOL AND THAT NO SECURITY
+     TOOL CAN GUARANTEE THE DETECTION OF ALL SENSITIVE INFORMATION. THE LICENSOR
+     DOES NOT WARRANT THAT THE SOFTWARE WILL DETECT EVERY INSTANCE OF SENSITIVE
+     DATA, AND THE LICENSOR SHALL HAVE NO LIABILITY FOR ANY FAILURE OF THE
+     SOFTWARE TO DETECT ANY PARTICULAR ITEM.
+
+
+================================================================================
+8.  LIMITATION OF LIABILITY
+================================================================================
+
+8.1  TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE
+     LICENSOR BE LIABLE TO YOU OR TO ANY THIRD PARTY FOR ANY INDIRECT,
+     INCIDENTAL, SPECIAL, CONSEQUENTIAL, PUNITIVE, OR EXEMPLARY DAMAGES,
+     INCLUDING DAMAGES FOR LOSS OF PROFITS, REVENUE, GOODWILL, DATA, OR OTHER
+     INTANGIBLE LOSSES, ARISING OUT OF OR IN CONNECTION WITH THIS AGREEMENT OR
+     THE USE OR INABILITY TO USE THE SOFTWARE, REGARDLESS OF THE THEORY OF
+     LIABILITY (WHETHER IN CONTRACT, TORT, STRICT LIABILITY, OR OTHERWISE) AND
+     EVEN IF THE LICENSOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+8.2  TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR'S TOTAL
+     AGGREGATE LIABILITY ARISING OUT OF OR IN CONNECTION WITH THIS AGREEMENT OR
+     THE SOFTWARE SHALL NOT EXCEED THE GREATER OF (A) THE AMOUNT, IF ANY, PAID
+     BY YOU TO THE LICENSOR FOR THE SOFTWARE, OR (B) FIFTY UNITED STATES DOLLARS
+     (US $50.00).
+
+8.3  THE LIMITATIONS IN THIS SECTION 8 SHALL APPLY TO THE FULLEST EXTENT
+     PERMITTED BY LAW, EVEN IF ANY REMEDY SPECIFIED IN THIS AGREEMENT IS FOUND
+     TO HAVE FAILED OF ITS ESSENTIAL PURPOSE.
+
+
+================================================================================
+9.  INDEMNIFICATION
+================================================================================
+
+9.1  You agree to indemnify, defend, and hold harmless the Licensor, and the
+     Licensor's heirs, executors, administrators, successors, and assigns, from
+     and against any and all claims, demands, actions, suits, proceedings,
+     losses, damages, liabilities, costs, and expenses (including reasonable
+     attorneys' fees and court costs) arising out of or in connection with:
+
+     (a) your use of the Software in violation of this Agreement;
+     (b) any Commercial Use of the Software without the prior Written Consent
+         of the Licensor;
+     (c) any Derivative Work created in violation of this Agreement;
+     (d) any distribution or disclosure of the Software by you in violation of
+         this Agreement; or
+     (e) any claim by a third party arising from your use of the Software.
+
+
+================================================================================
+10.  TERM AND TERMINATION
+================================================================================
+
+10.1  TERM. This Agreement is effective as of the Effective Date and shall
+      continue in effect until terminated in accordance with this Section 10.
+
+10.2  TERMINATION BY LICENSOR. The Licensor may terminate this Agreement, in
+      whole or in part, at any time and for any reason or for no reason, upon
+      written notice to you. Without limiting the foregoing, the Licensor may
+      terminate this Agreement immediately if you breach any term or condition
+      of this Agreement.
+
+10.3  EFFECT OF TERMINATION. Upon termination of this Agreement for any reason:
+
+      (a) all rights and licenses granted to you under this Agreement shall
+          immediately cease;
+      (b) you shall immediately cease all use of the Software;
+      (c) you shall permanently delete or destroy all copies of the Software
+          in your possession or control, including all archival copies, and
+          shall certify such deletion in writing upon the Licensor's request;
+          and
+      (d) the provisions of Sections 3, 5, 7, 8, 9, 10.3, 11, 12, 13, 14, 15,
+          16, and 17 shall survive termination.
+
+10.4  NO REFUND. Unless otherwise required by applicable law, no fee or other
+      amount paid by you to the Licensor in connection with the Software shall
+      be refunded upon termination.
+
+
+================================================================================
+11.  GOVERNING LAW; JURISDICTION
+================================================================================
+
+11.1  This Agreement, and any dispute, controversy, or claim arising out of or
+      relating to this Agreement, or the breach, termination, or validity
+      thereof, shall be governed by and construed in accordance with the laws of
+      the State of Texas, United States of America, without regard to its
+      conflict-of-laws principles.
+
+11.2  You irrevocably submit to the exclusive jurisdiction of the state and
+      federal courts located in the State of Texas for the purpose of any suit,
+      action, or other judicial proceeding arising out of or relating to this
+      Agreement, and you irrevocably waive any objection to the laying of venue
+      in such courts and any claim that any such suit, action, or proceeding has
+      been brought in an inconvenient forum.
+
+11.3  You agree that the Licensor shall be entitled to seek injunctive or other
+      equitable relief in any court of competent jurisdiction to prevent the
+      actual or threatened infringement, misappropriation, or violation of the
+      Licensor's intellectual property rights or confidential information, without
+      the necessity of proving actual damages or posting any bond or other
+      security.
+
+
+================================================================================
+12.  SEVERABILITY
+================================================================================
+
+12.1  If any provision of this Agreement is held to be invalid, illegal, or
+      unenforceable by a court of competent jurisdiction, such provision shall
+      be modified to the minimum extent necessary to make it valid, legal, and
+      enforceable, or, if such modification is not possible, shall be severed
+      from this Agreement. The invalidity, illegality, or unenforceability of
+      any such provision shall not affect the validity, legality, or
+      enforceability of the remaining provisions of this Agreement, which shall
+      continue in full force and effect.
+
+
+================================================================================
+13.  WAIVER
+================================================================================
+
+13.1  No failure or delay by the Licensor in exercising any right, power, or
+      remedy under this Agreement shall operate as a waiver thereof, nor shall
+      any single or partial exercise of any right, power, or remedy preclude
+      any other or further exercise thereof or the exercise of any other right,
+      power, or remedy. Any waiver must be in writing and signed by the
+      Licensor to be effective.
+
+
+================================================================================
+14.  ENTIRE AGREEMENT
+================================================================================
+
+14.1  This Agreement constitutes the entire agreement between you and the
+      Licensor with respect to the subject matter hereof and supersedes all
+      prior and contemporaneous understandings, agreements, representations, and
+      warranties, whether written or oral, with respect to such subject matter.
+      No amendment or modification of this Agreement shall be valid or binding
+      unless made in writing and signed by the Licensor.
+
+
+================================================================================
+15.  ASSIGNMENT
+================================================================================
+
+15.1  You may not assign, transfer, delegate, or sublicense any of your rights
+      or obligations under this Agreement, in whole or in part, whether by
+      operation of law or otherwise, without the prior written consent of the
+      Licensor. Any attempted assignment, transfer, delegation, or sublicense
+      in violation of this Section 15 shall be null and void.
+
+15.2  The Licensor may assign or transfer this Agreement, in whole or in part,
+      without your consent, including in connection with a merger, acquisition,
+      reorganization, or sale of all or substantially all of the Licensor's
+      assets or intellectual property.
+
+
+================================================================================
+16.  NOTICES
+================================================================================
+
+16.1  Any notice required or permitted under this Agreement shall be in writing
+      and shall be deemed given when delivered personally, when sent by
+      confirmed electronic mail, or when deposited in the United States mail,
+      postage prepaid, certified or registered, return receipt requested,
+      addressed to the party to be notified at the address set forth in
+      Section 17, or to such other address as such party may designate by notice
+      given in accordance with this Section 16.
+
+
+================================================================================
+17.  CONTACT; REQUESTS FOR WRITTEN CONSENT
+================================================================================
+
+17.1  All notices, requests for Written Consent, and other communications under
+      this Agreement shall be directed to:
+
+          Rahul Jain
+          Texas, United States of America
+          Electronic mail: rahulkj@gmail.com
+
+17.2  The Licensor reserves the right to change the contact information set
+      forth above by posting a notice in the Licensor's repository or by other
+      reasonable means. It is your responsibility to review the Software and its
+      accompanying documentation for any such change.
+
+
+================================================================================
+18.  ACKNOWLEDGMENT
+================================================================================
+
+18.1  YOU ACKNOWLEDGE THAT YOU HAVE READ THIS AGREEMENT, THAT YOU UNDERSTAND IT,
+      AND THAT YOU AGREE TO BE BOUND BY ITS TERMS AND CONDITIONS. YOU FURTHER
+      ACKNOWLEDGE THAT THIS AGREEMENT, TOGETHER WITH ANY WRITTEN CONSENT
+      EXPRESSLY GRANTED BY THE LICENSOR, IS THE COMPLETE AND EXCLUSIVE STATEMENT
+      OF THE AGREEMENT BETWEEN YOU AND THE LICENSOR, AND THAT IT SUPERSEDES ANY
+      PROPOSAL, UNDERSTANDING, OR OTHER AGREEMENT, WHETHER ORAL OR WRITTEN, AND
+      ANY OTHER COMMUNICATIONS BETWEEN YOU AND THE LICENSOR RELATING TO THE
+      SUBJECT MATTER HEREOF.
+
+
+                              — END OF AGREEMENT —
