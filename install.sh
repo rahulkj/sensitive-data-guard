@@ -3,14 +3,6 @@
 # machine-wide git pre-commit hook. Safe to re-run (idempotent).
 set -euo pipefail
 
-echo "==> License"
-echo "    This software is proprietary (LICENSE in this repo) and is licensed for"
-echo "    personal/internal non-commercial use only. It may not be reproduced,"
-echo "    distributed, or sold. Any commercial use requires the Licensor's prior"
-echo "    written consent (contact rahulkj@gmail.com). By continuing you accept"
-echo "    the license terms."
-echo ""
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_NAME="sensitive-data-guard"
 GIT_HOOKS_DIR="${GIT_HOOKS_DIR:-$HOME/.git-hooks}"
@@ -19,6 +11,7 @@ YES=0
 MINIMAL=0
 CURSOR_RULE_TARGET=""
 CURSOR_RULE_SWEEP_ROOT=""
+PROJECT_TARGET=""
 
 args=("$@")
 i=0
@@ -36,31 +29,27 @@ while [ "$i" -lt "${#args[@]}" ]; do
       i=$((i+1))
       CURSOR_RULE_SWEEP_ROOT="${args[$i]:-}"
       ;;
+    --project)
+      i=$((i+1))
+      PROJECT_TARGET="${args[$i]:-}"
+      ;;
     -h|--help)
-      echo "Usage: $0 [--force] [--minimal] [--cursor-rule <repo-path>] [--cursor-rule-sweep <root>] [--yes]"
+      echo "Usage: $0 [--force] [--minimal] [--cursor-rule <repo-path>] [--cursor-rule-sweep <root>] [--project <repo-path>] [--yes]"
       echo ""
       echo "  --force                    point git's global core.hooksPath at $GIT_HOOKS_DIR"
       echo "                             even if it's already set to something else"
       echo "  --minimal                  install only the pre-commit hook (staged diff),"
       echo "                             skipping pre-push/post-commit/prepare-commit-msg/sdg-scan"
       echo "  --cursor-rule <dir>        also copy the Cursor rule into <dir>/.cursor/rules/"
-      echo "                             (one repo — see NOTE below for true global scope)"
       echo "  --cursor-rule-sweep <root> find every git repo under <root> and copy the rule"
-      echo "                             into each; prints the list and asks before writing"
-      echo "                             anything unless --yes is also passed"
+      echo "                             into each (prints the list, asks before writing"
+      echo "                             unless --yes)"
+      echo "  --project <dir>            also install the skill into <dir>/.agents/skills/ and"
+      echo "                             <dir>/.claude/skills/ so it travels with that repo"
       echo "  --yes                      skip the sweep confirmation prompt"
       echo ""
       echo "Env vars:"
       echo "  GIT_HOOKS_DIR   where to install the hook (default: \$HOME/.git-hooks)"
-      echo ""
-      echo "NOTE: Cursor's actual global 'User Rules' live in its own Settings UI backed by"
-      echo "internal state (verified: not in settings.json, not a discoverable key in its"
-      echo "globalStorage state.vscdb, no CLI flag for it) — there's no file this script can"
-      echo "safely write to for that. For true global scope, open Cursor -> Settings -> Rules"
-      echo "and paste in the contents of:"
-      echo "  $SCRIPT_DIR/cursor-rule/sensitive-data-guard.mdc"
-      echo "--cursor-rule-sweep is the closest safe automation: per-project files across"
-      echo "every repo under a root, instead of editing Cursor's global state."
       exit 0
       ;;
   esac
@@ -68,8 +57,8 @@ while [ "$i" -lt "${#args[@]}" ]; do
 done
 
 # find_git_repos ROOT — prints one repo root per line (the parent of each .git dir found),
-# skipping directories that are either huge/irrelevant on macOS (Library, caches) or
-# would just waste time being descended into (dependency dirs, .git internals).
+# skipping directories that are either huge/irrelevant on macOS (Library, caches) or would
+# just waste time being descended into (dependency dirs, .git internals).
 find_git_repos() {
   local root="$1"
   find "$root" \( \
@@ -80,14 +69,32 @@ find_git_repos() {
     | while IFS= read -r gitdir; do dirname "$gitdir"; done
 }
 
-# Single canonical copy under ~/.agent/skills, symlinked out to every tool below — so
-# there's one place to update instead of N full copies drifting apart.
-AGENT_SKILLS_DIR="$HOME/.agent/skills"
+echo "==> License"
+echo "    This software is proprietary (LICENSE in this repo) and is licensed for"
+echo "    personal/internal non-commercial use only. It may not be reproduced,"
+echo "    distributed, or sold. Any commercial use requires the Licensor's prior"
+echo "    written consent (contact rahulkj@gmail.com). By continuing you accept"
+echo "    the license terms."
+echo ""
+
+# Single canonical copy. It lives at ~/.agents/skills (plural) — the agentskills.io
+# standard path that OpenCode, Cline, Amp, Codex, GitHub Copilot, Antigravity, Kiro,
+# Warp, Goose, Hermes (external dirs) and others all read from natively, so a large
+# chunk of the ecosystem picks it up with no per-tool linking at all.
+# ~/.agent/skills (singular) is kept as a symlink for back-compat with earlier installs.
+CANONICAL="$HOME/.agents/skills"
 echo "==> Installing canonical skill copy"
-mkdir -p "$AGENT_SKILLS_DIR"
-rm -rf "${AGENT_SKILLS_DIR:?}/$SKILL_NAME"
-cp -R "$SCRIPT_DIR/skill" "$AGENT_SKILLS_DIR/$SKILL_NAME"
-echo "    -> $AGENT_SKILLS_DIR/$SKILL_NAME"
+mkdir -p "$CANONICAL"
+rm -rf "${CANONICAL:?}/$SKILL_NAME"
+cp -R "$SCRIPT_DIR/skill" "$CANONICAL/$SKILL_NAME"
+echo "    -> $CANONICAL/$SKILL_NAME"
+
+mkdir -p "$HOME/.agent/skills"
+if [ -e "$HOME/.agent/skills/$SKILL_NAME" ] && [ ! -L "$HOME/.agent/skills/$SKILL_NAME" ]; then
+  rm -rf "$HOME/.agent/skills/$SKILL_NAME"
+fi
+ln -sfn "$CANONICAL/$SKILL_NAME" "$HOME/.agent/skills/$SKILL_NAME"
+echo "    -> $HOME/.agent/skills/$SKILL_NAME (symlink, for back-compat)"
 
 # link_skill TARGET_DIR TOOL_LABEL — symlinks TARGET_DIR/$SKILL_NAME to the canonical
 # copy, replacing whatever was there before (an old full copy, or a stale symlink).
@@ -98,9 +105,9 @@ link_skill() {
   if [ -e "$link_path" ] || [ -L "$link_path" ]; then
     rm -rf "$link_path"
   fi
-  ln -s "$AGENT_SKILLS_DIR/$SKILL_NAME" "$link_path"
+  ln -s "$CANONICAL/$SKILL_NAME" "$link_path"
   echo "==> Linked for $tool_label"
-  echo "    -> $link_path -> $AGENT_SKILLS_DIR/$SKILL_NAME"
+  echo "    -> $link_path -> $CANONICAL/$SKILL_NAME"
 }
 
 link_skill "$HOME/.claude/skills" "Claude Code"
@@ -111,7 +118,6 @@ if [ -d "$HOME/.cursor/skills-cursor" ]; then
 elif [ -d "$HOME/.cursor" ]; then
   CURSOR_SKILLS_DIR="$HOME/.cursor/skills"
 fi
-
 if [ -n "$CURSOR_SKILLS_DIR" ]; then
   link_skill "$CURSOR_SKILLS_DIR" "Cursor"
 else
@@ -119,17 +125,67 @@ else
 fi
 
 if [ -d "$HOME/.gemini" ]; then
-  echo "==> Gemini detected — linking into ~/.gemini/skills as a best-effort guess."
-  echo "    (Gemini CLI's skill-discovery convention isn't confirmed by this script —"
-  echo "    verify it's actually picked up; if not, this symlink is harmless to remove.)"
+  echo "==> Gemini detected — linking into ~/.gemini/skills (best-effort)."
+  echo "    (Gemini CLI's actual skill-discovery convention isn't confirmed — verify it's"
+  echo "    actually picked up; if not, the symlink is harmless to remove.)"
   link_skill "$HOME/.gemini/skills" "Gemini (best-effort)"
 else
   echo "==> Gemini not detected (no ~/.gemini), skipping"
 fi
 
+if [ -d "$HOME/.config/opencode" ]; then
+  link_skill "$HOME/.config/opencode/skills" "OpenCode"
+else
+  echo "==> OpenCode not detected (no ~/.config/opencode), skipping"
+fi
+
+if [ -d "$HOME/.hermes" ]; then
+  link_skill "$HOME/.hermes/skills" "Hermes (best-effort; also scans ~/.agents/skills via external_dirs)"
+else
+  echo "==> Hermes not detected (no ~/.hermes), skipping"
+fi
+
+if [ -d "$HOME/.codeium/windsurf" ]; then
+  link_skill "$HOME/.codeium/windsurf/skills" "Windsurf"
+else
+  echo "==> Windsurf not detected (no ~/.codeium/windsurf), skipping"
+fi
+
+if [ -d "$HOME/.roo" ]; then
+  link_skill "$HOME/.roo/skills" "Roo Code"
+else
+  echo "==> Roo Code not detected (no ~/.roo), skipping"
+fi
+
+if [ -d "$HOME/.continue" ]; then
+  link_skill "$HOME/.continue/skills" "Continue (best-effort)"
+else
+  echo "==> Continue not detected (no ~/.continue), skipping"
+fi
+
 echo ""
-echo "To wire up another agent tool, symlink its skills directory to:"
-echo "  $AGENT_SKILLS_DIR/$SKILL_NAME"
+echo "==> Cross-agent standard path (automatic discovery)"
+echo "    The canonical copy lives at ~/.agents/skills/$SKILL_NAME, which is read by"
+echo "    default by OpenCode, Cline, Amp, Codex, GitHub Copilot, Antigravity, Kiro,"
+echo "    Warp, Goose and Hermes (via external_dirs). No extra linking is needed for"
+echo "    those - they pick it up on their own."
+
+if [ -n "$PROJECT_TARGET" ]; then
+  if [ -d "$PROJECT_TARGET" ]; then
+    echo ""
+    echo "==> Installing project-local skill copy into $PROJECT_TARGET"
+    # Both paths, so the skill is found whether the repo is opened in Claude Code or in
+    # any agentskills.io-compatible tool.
+    for _p in "$PROJECT_TARGET/.agents/skills" "$PROJECT_TARGET/.claude/skills"; do
+      mkdir -p "$_p"
+      rm -rf "$_p/$SKILL_NAME"
+      ln -s "$CANONICAL/$SKILL_NAME" "$_p/$SKILL_NAME"
+      echo "    -> $_p/$SKILL_NAME"
+    done
+  else
+    echo "==> --project target not found, skipping: $PROJECT_TARGET" >&2
+  fi
+fi
 
 if [ -n "$CURSOR_RULE_TARGET" ]; then
   if [ -d "$CURSOR_RULE_TARGET" ]; then
@@ -178,14 +234,6 @@ if [ -n "$CURSOR_RULE_SWEEP_ROOT" ]; then
 fi
 
 echo ""
-echo "==> Cursor rule: for TRUE global scope (every project), Cursor's 'User Rules'"
-echo "    live in its own Settings UI — verified there's no safe file/CLI hook for this"
-echo "    script to write to (checked settings.json, globalStorage state.vscdb, and the"
-echo "    cursor CLI's flags). Open Cursor -> Settings -> Rules and paste in:"
-echo "      $SCRIPT_DIR/cursor-rule/sensitive-data-guard.mdc"
-echo "    For one repo instead: --cursor-rule <path>"
-echo "    For every repo under a directory: --cursor-rule-sweep <root> [--yes]"
-
 echo "==> Installing git hooks"
 mkdir -p "$GIT_HOOKS_DIR"
 # sdglib.sh/scan.pl/redact.pl are the shared engine every hook below calls into; they're
@@ -208,9 +256,10 @@ else
   echo "    -> engine: sdglib.sh scan.pl redact.pl"
 fi
 
+echo ""
+echo "==> Creating customer denylist (empty — populate it yourself)"
 CUSTOMER_LIST_FILE="$HOME/.claude/sensitive-data-guard-customers.txt"
 if [ ! -e "$CUSTOMER_LIST_FILE" ]; then
-  echo "==> Creating customer denylist (empty — populate it yourself)"
   mkdir -p "$HOME/.claude"
   cat > "$CUSTOMER_LIST_FILE" <<'EOF'
 # sensitive-data-guard customer denylist — one name per line, blank lines and
@@ -223,8 +272,7 @@ if [ ! -e "$CUSTOMER_LIST_FILE" ]; then
 EOF
   echo "    -> $CUSTOMER_LIST_FILE (edit it to add your customer names)"
 else
-  echo "==> Customer denylist already exists, leaving it as-is"
-  echo "    -> $CUSTOMER_LIST_FILE"
+  echo "    -> $CUSTOMER_LIST_FILE already exists, leaving it as-is"
 fi
 
 existing_hooks_path="$(git config --global core.hooksPath || true)"
@@ -252,7 +300,11 @@ else
 fi
 
 echo ""
-echo "Done. Sanity check: in any repo, 'git add' a file containing a value shaped"
-echo "  like an AWS access key (AKIA followed by 16 uppercase alphanumerics)"
+echo "Done. Sanity check: in any repo, 'git add' a file containing"
+echo "  an AWS-shaped key (AKIA followed by 16 uppercase alphanumerics)"
 echo "and try to commit it — it should be blocked."
-echo "Then try 'git push' to a remote that isn't 'origin' — it should ask first."
+echo ""
+echo "Skill discovery: the skill is at $CANONICAL/$SKILL_NAME, which is read by"
+echo "default by OpenCode, Cline, Amp, Codex, GitHub Copilot, Antigravity, Kiro, Warp,"
+echo "Goose and Hermes (via external_dirs). Tool-specific links were created above for"
+echo "Claude Code, Cursor, Gemini, OpenCode, Hermes, Windsurf, Roo Code and Continue."
