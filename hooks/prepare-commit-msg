@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Machine-wide commit-message guard: catches sensitive data pasted into the message itself.
+#
+# `git commit -m "here is the config: api_key=ghp_..."` and pasted log excerpts in a message
+# are a routine way for a credential to land in history, and no content hook ever looks at
+# the message.
+#
+# This uses prepare-commit-msg rather than commit-msg on purpose: --no-verify skips
+# commit-msg, but not prepare-commit-msg. (Git re-reads the message file after this hook
+# returns, so redacting it in place works, and a non-zero exit aborts the commit.)
+#
+# Env:
+#   SDG_CHECK_MESSAGE=0  disable this hook
+set -uo pipefail
+
+# shellcheck source=./sdglib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sdglib.sh" || exit 0
+
+if [ "${SDG_CHECK_MESSAGE:-1}" = "0" ]; then
+  exit 0
+fi
+
+# Argument handling is deliberately defensive. The documented order is
+# `prepare-commit-msg <git-dir> <source> <message-file>`, but git in practice passes the
+# message file as $1 and the source as $2 (argc=2 for -m/-F, argc=1 for the editor, argc=3
+# for --amend where $3 is "HEAD"). Rather than trust a position, resolve the file by
+# checking what is actually readable.
+msg_file="${1:-}"
+source_kind="${2:-}"
+if [ ! -f "$msg_file" ]; then
+  if [ -f "${3:-}" ]; then
+    msg_file="$3"                                        # documented order after all
+  elif [ -f "${3:-}/COMMIT_EDITMSG" ]; then
+    msg_file="${3}/COMMIT_EDITMSG"                      # git-dir given, no file arg
+  elif [ -f .git/COMMIT_EDITMSG ]; then
+    msg_file=".git/COMMIT_EDITMSG"
+  fi
+fi
+
+[ -f "$msg_file" ] || exit 0
+
+# An untouched commit template is the user's boilerplate, not their words - scanning it
+# would flag the same text on every commit.
+case "$source_kind" in
+  template) exit 0 ;;
+esac
+
+sdg_require_engine
+sdg_build_customer_pattern
+sdg_workdir_new
+
+SDG_PATHS_FILE="$SDG_WORK/paths.tsv" perl "$SDG_SCAN" files \
+  < <(printf '%s\n' "$msg_file") > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log"
+
+if [ ! -s "$SDG_WORK/findings.tsv" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+sdg_report "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv" "the commit message"
+echo "$SDG_PREFIX: findings in the commit message above (not in the diff)."
+echo ""
+
+if sdg_prompt_manual_or_overwrite; then
+  SDG_REDACT_STAGE=0 sdg_redact
+  if [ "${#SDG_REDACTED[@]}" -gt 0 ]; then
+    echo "$SDG_PREFIX: redacted the commit message in place - this is what will be committed:"
+    echo ""
+    cat "$msg_file"
+    echo ""
+    echo "Re-read it with: git commit -v   (or 'git commit --amend -v' if this was an amend)"
+    sdg_workdir_free
+    exit 0
+  fi
+  echo "$SDG_PREFIX: nothing could be rewritten automatically - fix the message by hand."
+  sdg_engine_warnings
+  sdg_workdir_free
+  exit 1
+fi
+
+echo "$SDG_PREFIX: commit aborted. Rewrite the message without the flagged values, then commit again."
+echo "The message is a file, so it can be edited and the commit retried - nothing was lost."
+sdg_workdir_free
+exit 1

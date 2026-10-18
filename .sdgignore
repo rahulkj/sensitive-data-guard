@@ -1,0 +1,15 @@
+# Paths this repository's own scanner ignores.
+#
+# The detector's own pattern definitions (hooks/scan.pl, hooks/redact.pl) and the
+# prose examples that document them (skill/SKILL.md) match by construction: they
+# *are* the rules, so linting them produces nothing but self-reference noise.
+# There is no credential material in them.
+#
+# Everything else in this repo is expected to scan clean. If a scan reports a
+# finding in one of the ignored files, that means a pattern changed shape and
+# this list should be reconsidered - not that a secret was found.
+#
+# Syntax: one glob per line, `*`/`**`/`?` supported, `#` for comments.
+hooks/scan.pl
+hooks/redact.pl
+skill/SKILL.md

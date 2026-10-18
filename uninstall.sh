@@ -28,6 +28,8 @@ else
   echo "==> core.hooksPath is not set to $GIT_HOOKS_DIR, leaving your git config alone"
 fi
 
-rm -f "$GIT_HOOKS_DIR/pre-commit"
-echo "==> Removed $GIT_HOOKS_DIR/pre-commit"
+for _f in pre-commit pre-push post-commit prepare-commit-msg sdg-scan sdglib.sh scan.pl redact.pl; do
+  rm -f "$GIT_HOOKS_DIR/$_f"
+done
+echo "==> Removed the sensitive-data-guard hooks and engine from $GIT_HOOKS_DIR"
 echo "Done."

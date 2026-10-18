@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+# Machine-wide pre-push guard: checks what is actually about to leave the machine.
+#
+# The pre-commit hook only ever sees the staged diff. That leaves three gaps this hook
+# closes, and they are the common ones in practice:
+#   * secrets committed before this guard was installed
+#   * commits made with `git commit --no-verify`
+#   * a branch pushed to a remote for the first time - the whole history goes out at once
+#
+# It also checks *where* it is being pushed, because "the wrong repo" is a leak no regex
+# can catch: every commit is clean and the customer is in the remote name.
+#
+# Behaviour:
+#   * findings in the commits being pushed block the push, with the file:line of each one
+#   * a remote that isn't pre-approved asks for confirmation (a non-interactive push gets
+#     a loud warning rather than a block, so CI doesn't grind to a halt)
+#   * a credential embedded in a remote URL (https://user:<a-github-token>@github.com/...) is
+#     reported - it never appears in any diff, but it is stored in .git/config and travels
+#     with a zipped copy of the repo
+#
+# Redaction is deliberately not offered here: the values are already committed, so the fix
+# is a rewrite or a rotation, and silently rewriting files would only desync the working
+# tree from what was pushed.
+#
+# Env:
+#   SDG_ALLOWED_PUSH_REMOTES   comma/space list of remote names or URL substrings that are
+#                              pre-approved (default: "origin")
+#   SDG_PUSH_SCAN              new (default) = only commits the remote doesn't have yet;
+#                              all = every commit reachable from any ref;
+#                              none = skip content scanning (the remote check still runs)
+#   SDG_MAX_PUSH_COMMITS       cap on commits scanned per push (default 2000)
+#   SDG_ALLOW_UNAPPROVED_REMOTE=1 to pre-approve everything without prompting
+set -uo pipefail
+
+# shellcheck source=./sdglib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sdglib.sh" || exit 0
+
+remote="${1:-origin}"
+url="${2:-}"
+
+echo "$SDG_PREFIX: pre-push hook running..."
+
+sdg_require_engine
+sdg_chain_legacy_hook pre-push "$@"
+sdg_build_customer_pattern
+sdg_workdir_new
+
+PUSH_SCAN="${SDG_PUSH_SCAN:-new}"
+ALLOWED="${SDG_ALLOWED_PUSH_REMOTES:-origin}"
+MAX_REVS="${SDG_MAX_PUSH_COMMITS:-2000}"
+case "$MAX_REVS" in ''|*[!0-9]*) MAX_REVS=2000 ;; esac
+
+# --- Where is this going? ----------------------------------------------------
+
+remote_allowed() {
+  local candidate="$1" item
+  local IFS=', '
+  for item in $ALLOWED; do
+    [ -n "$item" ] || continue
+    [ "$candidate" = "$item" ] && return 0
+    case "$candidate" in *"$item"*) return 0 ;; esac
+  done
+  return 1
+}
+
+# Mask any userinfo in a URL before it is printed. A remote URL with a token in it is one
+# of the things this hook exists to catch - printing it verbatim into the terminal (and
+# from there into a chat log or CI transcript) would be the leak happening all over again.
+mask_url() {
+  local u="$1"
+  case "$u" in
+    *://*) : ;;
+    *) printf '%s' "$u"; return 0 ;;
+  esac
+  local scheme="${u%%://*}" rest="${u#*://}"
+  case "$rest" in
+    *@*) : ;;
+    *) printf '%s' "$u"; return 0 ;;     # no userinfo at all
+  esac
+  local userinfo="${rest%%@*}" host="${rest#*@}"
+  case "$userinfo" in
+    *:*) printf '%s://%s:****@%s' "$scheme" "${userinfo%%:*}" "$host" ;;
+    *) printf '%s://%s@%s' "$scheme" "$userinfo" "$host" ;;
+  esac
+}
+
+# A credential in the remote URL is a finding in its own right. It never appears in any
+# diff, so nothing else in this tool would ever look at it.
+check_remote_credential() {
+  case "$url" in
+    *://*) : ;;
+    *) return 0 ;;   # ssh:// and scp-style remotes can't carry an inline password
+  esac
+  local cred="${url#*://}"
+  cred="${cred%%/*}"       # user:pass@host
+  case "$cred" in
+    *@*) cred="${cred%%@*}" ;;    # keep only the userinfo, drop the host
+    *) return 0 ;;
+  esac
+  case "$cred" in
+    *:*) : ;;
+    *) return 0 ;;          # no password component
+  esac
+  local user="${cred%%:*}" pass="${cred#*:}"
+  [ -n "$pass" ] || return 0
+
+  printf '%s' "$pass" > "$SDG_WORK/remote-cred"
+  chmod 600 "$SDG_WORK/remote-cred" 2>/dev/null
+  SDG_PATHS_FILE="$SDG_WORK/remote-paths.tsv" \
+    perl "$SDG_SCAN" files < <(printf '%s\n' "$SDG_WORK/remote-cred") \
+    > "$SDG_WORK/remote-findings" 2>/dev/null
+  rm -f "$SDG_WORK/remote-cred"
+
+  [ -s "$SDG_WORK/remote-findings" ] || return 0
+
+  echo ""
+  echo "$SDG_PREFIX: the remote URL for '$remote' embeds a credential: $(mask_url "$url")"
+  echo "  A token in a remote URL never shows up in any diff, but it is stored in"
+  echo "  .git/config and travels with a copy of the repo. Rotate the token, then switch"
+  echo "  to a credential helper or an SSH remote:"
+  echo "    git remote set-url $remote <url-without-credentials>"
+  echo ""
+  return 0
+}
+
+check_remote_credential
+
+check_remote_allowed() {
+  remote_allowed "$remote" && return 0
+  remote_allowed "$url" && return 0
+  [ "${SDG_ALLOW_UNAPPROVED_REMOTE:-0}" = "1" ] && return 0
+
+  echo "$SDG_PREFIX: about to push '$remote' -> $(mask_url "${url:-<no URL>}"), which isn't a pre-approved remote."
+  local answer="" asked=0
+  # `read < /dev/tty` succeeds even when there is no terminal to read from (it then fails
+  # mid-call), so the check has to be on the whole write+read, not on [ -r /dev/tty ].
+  if { printf '  This can send everything in this repo (history included) somewhere new. Push anyway? [y/N] ' > /dev/tty
+       read -r answer < /dev/tty; } 2>/dev/null; then
+    asked=1
+  fi
+
+  if [ "$asked" = "1" ]; then
+    case "$answer" in
+      [Yy]*|[Yy][Ee][Ss]*) return 0 ;;
+      *) echo "$SDG_PREFIX: push cancelled."; sdg_workdir_free; exit 1 ;;
+    esac
+  fi
+
+  # Nobody to ask (CI, a GUI client, a script): allow it but say so loudly. Blocking here
+  # would mean every automated push to a second remote fails, and a guard people disable
+  # protects nothing.
+  echo "  No interactive terminal to confirm on, so the push is allowed but flagged."
+  echo "  If '$remote' is a known destination, pre-approve it once with:"
+  echo "    git config --global sdg.allowedPushRemotes \"origin,$remote\""
+  echo ""
+  return 0
+}
+
+check_remote_allowed
+
+# --- What is being pushed? ---------------------------------------------------
+# The ref list arrives on stdin. Drain it first so git isn't left blocked on a full pipe
+# while the scan runs, and so a pure ref-deletion can skip the scan entirely.
+refs_pushed="$(cat 2>/dev/null || true)"
+if [ -z "$refs_pushed" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+deletes_only=1
+while IFS= read -r ref; do
+  case "$ref" in
+    *"(delete)"*) : ;;
+    *) deletes_only=0 ;;
+  esac
+done <<< "$refs_pushed"
+
+if [ "$deletes_only" = "1" ] || [ "$PUSH_SCAN" = "none" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+# Commits the remote doesn't have yet. HEAD has to be named explicitly: `rev-list --not
+# --remotes` on its own produces the empty set, because --not refs alone select nothing.
+# This form covers the normal tracking case, an unset upstream, and a brand-new remote
+# (which means the entire history).
+revs="$(git rev-list HEAD --not --remotes 2>/dev/null || true)"
+[ "$PUSH_SCAN" = "all" ] && revs="$(git rev-list --all 2>/dev/null || true)"
+
+if [ -z "$revs" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+commit_count=0
+case "$revs" in *" "*) commit_count=2 ;; *) commit_count=1 ;; esac
+
+# Cap for pathological histories - but never silently: whatever was skipped is reported,
+# since a truncated scan is a partial guarantee, not a clean bill of health.
+truncated=0
+if [ "$commit_count" -gt "$MAX_REVS" ]; then
+  revs="$(printf '%s\n' "$revs" | head -n "$MAX_REVS")"
+  truncated=1
+fi
+
+echo "$SDG_PREFIX: scanning the commits bound for '$remote'..."
+
+# --full-diff matters here: without it `git log -p` shows no diff at all for merge
+# commits, which is exactly where a secret merged in from a side branch would slip past.
+git log -p --full-diff --no-ext-diff --no-textconv --no-color --no-renames \
+  --src-prefix=a/ --dst-prefix=b/ -U0 --format='commit %H' \
+  $revs > "$SDG_WORK/diff.txt" 2>/dev/null
+
+# Every path appearing anywhere in the range, for the credential-filename pass.
+git log --name-only --format= --no-renames $revs 2>/dev/null \
+  | grep . | LC_ALL=C sort -u > "$SDG_WORK/paths.list"
+
+if [ ! -s "$SDG_WORK/diff.txt" ]; then
+  [ "$truncated" = "1" ] && echo "$SDG_PREFIX: note: only the newest $MAX_REVS commits were scanned."
+  sdg_workdir_free
+  exit 0
+fi
+
+SDG_PATHS_LIST="$SDG_WORK/paths.list"
+sdg_scan "$SDG_WORK/diff.txt" "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+
+if [ ! -s "$SDG_WORK/findings.tsv" ]; then
+  [ "$truncated" = "1" ] && echo "$SDG_PREFIX: note: only the newest $MAX_REVS commits were scanned."
+  sdg_workdir_free
+  exit 0
+fi
+
+sdg_report "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+echo "$SDG_PREFIX: findings in commits bound for '$remote'. Nothing was modified."
+[ "$truncated" = "1" ] && echo "  Note: only the newest $MAX_REVS commits were scanned (SDG_MAX_PUSH_COMMITS)."
+echo ""
+echo "  These values are already committed, so editing the working tree won't help:"
+echo "    1. rewrite the affected commits, then push:"
+echo "         git rebase -i <first-affected-commit>   # 'edit' each one, fix it, git commit --amend"
+echo "    2. or rotate the credential and treat the history as compromised. If it already"
+echo "       reached a remote, it has to be purged there too - ask before force-pushing."
+echo ""
+echo "  Known false positive? Add the path to .sdgignore and push again."
+echo "  To push anyway, accepting the findings: git push --no-verify"
+sdg_workdir_free
+exit 1

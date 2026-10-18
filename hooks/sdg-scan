@@ -1,0 +1,382 @@
+#!/usr/bin/env bash
+# sdg-scan - run the sensitive-data-guard detection engine over things a git hook can't see.
+#
+# The hooks cover the moments: staged diff (pre-commit), commit message
+# (prepare-commit-msg), a commit made past the guard (post-commit), and what's bound for a
+# remote (pre-push). This covers the rest - above all "is this repo dirty, ever?", which is
+# the question you ask of a repo you just inherited, are about to publish, or want to audit.
+#
+#   sdg-scan                 scan this repo: every blob ever committed (default)
+#   sdg-scan --reflog        ...plus objects only the reflog can still reach
+#   sdg-scan --history       patch-based: which commit introduced each finding
+#   sdg-scan --range A..B    an explicit commit range
+#   sdg-scan --path DIR      a folder being exported/zipped, not necessarily a repo
+#   sdg-scan --staged        the staged diff, report only
+#   sdg-scan --ci            non-interactive: exits 1 on findings, GitHub annotations
+#
+# The default (--repo) enumerates unique blobs rather than rendering every patch, so its
+# cost tracks the size of the repository rather than the depth of its history, there is no
+# commit cap to silently truncate a scan, and a secret that lived in a file deleted years
+# ago is still found - reported with the commits that contain it.
+#
+# Report-only by design: unlike the pre-commit hook it never edits anything, because these
+# scopes are history (where in-place editing is meaningless) and arbitrary folders.
+#
+# Options:
+#   --tsv              raw nine-column TSV findings instead of the grouped report
+#   --quiet            no output; the exit code is the answer (for shell conditionals)
+#   --no-commit-info   skip resolving which commits contain each finding
+#   --max-commits N    cap for the patch-based modes only (default 5000)
+#
+# Env:
+#   SDG_MAX_BLOB_BYTES    skip blobs larger than this in --repo (default 5 MB)
+#   SDG_COMMIT_INFO_MAX   cap on how many findings get commit attribution (default 200)
+set -uo pipefail
+
+# shellcheck source=./sdglib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sdglib.sh" || exit 0
+
+MODE=""
+ROOT=""
+RANGE=""
+FORMAT="report"
+QUIET=0
+MAX_COMMITS="${SDG_MAX_SCAN_COMMITS:-5000}"
+case "$MAX_COMMITS" in ''|*[!0-9]*) MAX_COMMITS=5000 ;; esac
+REFLOG=0
+COMMIT_INFO=1
+COMMIT_INFO_MAX="${SDG_COMMIT_INFO_MAX:-200}"
+case "$COMMIT_INFO_MAX" in ''|*[!0-9]*) COMMIT_INFO_MAX=200 ;; esac
+
+usage() {
+  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-0}"
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    # --repo is the whole-repository answer: every blob ever committed, whether or not it
+    # is still in the working tree. --history/--all stay available as the patch-based
+    # scan, which is what you want when the question is "which commit introduced this".
+    --repo) MODE="repo" ;;
+    --history|--all) MODE="history" ;;
+    --staged) MODE="staged" ;;
+    --range) MODE="range"; shift; RANGE="${1:-}" ;;
+    --path) MODE="path"; shift; ROOT="${1:-}" ;;
+    --reflog) REFLOG=1 ;;
+    --no-commit-info) COMMIT_INFO=0 ;;
+    --ci) CI=1 ;;
+    --tsv) FORMAT="tsv" ;;
+    --quiet) QUIET=1 ;;
+    --max-commits) shift; MAX_COMMITS="${1:-$MAX_COMMITS}" ;;
+    -h|--help) usage 0 ;;
+    *) echo "sdg-scan: unknown argument '$1'" >&2; usage 1 ;;
+  esac
+  shift
+done
+
+[ -n "$MODE" ] || MODE="repo"
+REVS_ARG=""
+REVS_SCAN_ARG="--all"
+case "$MODE" in
+  range) REVS_ARG="$RANGE"; REVS_SCAN_ARG="$RANGE" ;;
+  repo)  REVS_ARG="--all" ;;
+esac
+
+sdg_require_engine
+sdg_build_customer_pattern
+sdg_workdir_new
+
+# A finding inside history is a different problem from a finding in a staged diff: the
+# value is already committed, so editing the working tree achieves nothing. The two things
+# that actually matter are rotating the credential and rewriting the commits - and whether
+# the repo has ever been pushed decides which of those is urgent.
+repo_guidance() {
+  case "$MODE" in
+    repo|history|range) : ;;
+    *) return 0 ;;
+  esac
+  echo ""
+  echo "These values are committed, so editing the working tree will not remove them. In order:"
+  echo ""
+  echo "  1. Rotate/revoke the credential first, whatever you decide about history."
+  echo "     A rewrite only helps if the secret is also no longer valid; the reverse is not true."
+  if git remote | grep -q .; then
+    echo "  2. This repo has a remote ($REMOTE_HINT). Anything in history may already be"
+    echo "     published - if so, assume it is compromised and rotate rather than rewrite:"
+    echo "       git log --all --find-object=<blob> --oneline   # which commits contain it"
+    echo "       git filter-repo --path <file> --invert-paths   # drop the file, then force-push"
+    echo "     Force-pushing rewritten history rewrites everyone's clone. Ask before you do it."
+  else
+    echo "  2. This repo has no remote, so the history has not left this machine:"
+    echo "       git filter-repo --path <file> --invert-paths   # drop the file"
+    echo "     (or rewrite the specific commits: git rebase -i --root, 'edit', fix, amend)"
+  fi
+  echo "  3. Then re-run this scan until it is clean."
+  echo ""
+  echo "  Known false positive? Add the path to .sdgignore and re-run."
+}
+
+REMOTE_HINT="$(git remote -v 2>/dev/null | awk 'NR==1 {print $1" "$2}')"
+
+# --- Collect the paths in scope ---------------------------------------------
+# Also feeds the credential-filename pass, which is what catches a committed private key
+# or .env file - content scanning can't see those, since such a diff usually has no added
+# text lines at all.
+DIFF_COMMON=(--cached --no-ext-diff --no-textconv --no-color --no-renames
+             --src-prefix=a/ --dst-prefix=b/ -U0 --diff-filter=ACM)
+
+collect_paths() {
+  case "$MODE" in
+    staged)
+      # Output flags must precede the `--`, or git treats them as pathspecs and falls back
+      # to printing a full diff instead of a path list.
+      git diff "${DIFF_COMMON[@]}" --name-only -- . 2>/dev/null > "$SDG_WORK/paths.list"
+      ;;
+    repo)
+      # Not used by the blob scan (which derives paths from the object list), but kept so
+      # the filename pass still has a path list to work from.
+      git ls-files -z 2>/dev/null | tr '\0' '\n' | grep . > "$SDG_WORK/paths.list"
+      ;;
+    history|range)
+      git log --name-only --format= --no-renames $REVS_ARG 2>/dev/null | grep . | LC_ALL=C sort -u \
+        > "$SDG_WORK/paths.list"
+      ;;
+    path)
+      # A git repo is enumerated with git ls-files (respects .gitignore, skips build output
+      # for free); anything else is walked with find, skipping the usual noise directories.
+      if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git -C "$ROOT" ls-files 2>/dev/null > "$SDG_WORK/paths.list"
+      else
+        [ -d "$ROOT" ] || ROOT="$(dirname "$ROOT")"
+        ( cd "$ROOT" && find . \
+            \( -name .git -o -name node_modules -o -name vendor -o -name dist \
+               -o -name build -o -name target -o -name .venv -o -name __pycache__ \
+               -o -name .terraform -o -name .gradle -o -name .next -o -name .tox \) \
+            -prune -o -type f -print ) 2>/dev/null \
+          | sed 's|^\./||' > "$SDG_WORK/paths.list"
+      fi
+      ;;
+  esac
+  [ -s "$SDG_WORK/paths.list" ] || return 1
+  return 0
+}
+
+# --- Whole-repo scan (--repo) -----------------------------------------------
+# Enumerates every unique blob rather than rendering every patch, so the cost tracks the
+# size of the repository instead of the cumulative size of its history, and every version
+# of every file is examined - including files deleted years ago.
+#
+#   git rev-list --objects  ->  blob sha + the path it was stored under
+#   git cat-file --batch    ->  the contents, streamed
+#
+# A blob is keyed by its content, so the same secret committed on ten branches is scanned
+# once and reported with the commits that contain it.
+scan_repo_blobs() {
+  local objects_arg=(--objects --all)
+  # --reflog also covers objects that are no longer reachable from any ref but are still
+  # recoverable: exactly where secrets go when a branch is rebased or a bad commit reset.
+  [ "$REFLOG" = "1" ] && objects_arg+=(--reflog)
+
+  git rev-list "${objects_arg[@]}" 2>/dev/null > "$SDG_WORK/objects" || return 1
+  [ -s "$SDG_WORK/objects" ] || return 1
+
+  # First path per blob sha. A blob can be stored under several paths (renamed, copied);
+  # the first is enough to identify it, and taking them in sorted order keeps the report
+  # deterministic.
+  awk '{ if (!seen[$1]++) { i++; print $1 "\t" ($2 == "" ? "(no path)" : $2) } }' \
+    "$SDG_WORK/objects" > "$SDG_WORK/blobmap"
+
+  SDG_BLOBMAP="$SDG_WORK/blobmap" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
+    perl "$SDG_SCAN" blobs \
+      < <(cut -f1 "$SDG_WORK/blobmap" | git cat-file --batch 2>/dev/null) \
+      > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log"
+
+  # The filename pass still runs on top, so a credential-bearing path is caught even when
+  # the object list gave us no readable content for it.
+  SDG_PATHS_FILE="$SDG_WORK/paths.tsv" perl "$SDG_SCAN" names < "$SDG_WORK/paths.list" \
+    >> "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log"
+
+  LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2,2n "$SDG_WORK/findings.tsv" \
+    > "$SDG_WORK/findings.sorted"
+  mv "$SDG_WORK/findings.sorted" "$SDG_WORK/findings.tsv"
+  return 0
+}
+
+# Which commits contain a given blob. Run per finding rather than for the whole repo:
+# a clean repo pays nothing, and a dirty one only pays for the handful of blobs that
+# actually matched.
+attribute_commits() {
+  [ "$COMMIT_INFO" = "0" ] && return 0
+  [ -s "$SDG_WORK/findings.tsv" ] || return 0
+  local idx line label key masked count commit blob versions sha commits n=0
+  local shas="$SDG_WORK/finding-blobs"
+  local seen=""          # pipe-delimited so no newline quoting is involved
+  : > "$shas"
+
+  # One pass to list the blobs that produced findings. Dedupe in a string rather than
+  # re-reading the file per row: a fork per finding would cost more than the git calls it
+  # is meant to save.
+  while IFS=$'\t' read -r idx line label key masked count commit blob versions; do
+    [ "$blob" = "-" ] && continue
+    case "$seen" in *"|$blob|"*) continue ;; esac
+    seen="$seen|$blob|"
+    printf '%s\n' "$blob" >> "$shas"
+  done < "$SDG_WORK/findings.tsv"
+
+  while IFS= read -r sha; do
+    [ -n "$sha" ] || continue
+    n=$((n + 1))
+    [ "$n" -gt "$COMMIT_INFO_MAX" ] && break
+    commits="$(git log --format=%h --max-count=5 $REVS_SCAN_ARG --find-object="$sha" 2>/dev/null \
+      | LC_ALL=C sort -u | paste -sd, -)"
+    [ -n "$commits" ] && printf '%s\t%s\n' "$sha" "$commits" >> "$SDG_WORK/blob-commits"
+  done < "$shas"
+  [ -s "$SDG_WORK/blob-commits" ] || return 0
+
+  # Fold the commit list into the report's existing commit column, in one awk pass rather
+  # than one fork per finding.
+  awk -F'\t' -v OFS='\t' '
+    NR == FNR { commits[$1] = $2; next }
+    {
+      c = ($8 == "-") ? "-" : (($8 in commits) ? commits[$8] : "-")
+      print $1, $2, $3, $4, $5, $6, c, $8, $9
+    }
+  ' "$SDG_WORK/blob-commits" "$SDG_WORK/findings.tsv" > "$SDG_WORK/findings.tmp" \
+    && mv "$SDG_WORK/findings.tmp" "$SDG_WORK/findings.tsv"
+  return 0
+}
+
+# --- Collect the content in scope -------------------------------------------
+collect_content() {
+  case "$MODE" in
+    staged)
+      git diff "${DIFF_COMMON[@]}" -- . > "$SDG_WORK/diff.txt" 2>/dev/null
+      ;;
+    history|range)
+      local revs
+      if [ "$MODE" = "history" ]; then
+        revs="$(git rev-list --all 2>/dev/null || true)"
+      else
+        revs="$(git rev-list $RANGE 2>/dev/null || true)"
+      fi
+      if [ -z "$revs" ]; then return 1; fi
+      local count=1
+      case "$revs" in *" "*) count=2 ;; esac
+      if [ "$count" -gt "$MAX_COMMITS" ] || [ "$(printf '%s\n' "$revs" | grep -c .)" -gt "$MAX_COMMITS" ]; then
+        revs="$(printf '%s\n' "$revs" | head -n "$MAX_COMMITS")"
+        TRUNCATED=1
+      fi
+      # --full-diff: without it git log -p shows nothing at all for merge commits.
+      git log -p --full-diff --no-ext-diff --no-textconv --no-color --no-renames \
+        --src-prefix=a/ --dst-prefix=b/ -U0 --format='commit %H' \
+        $revs > "$SDG_WORK/diff.txt" 2>/dev/null
+      ;;
+    path)
+      # scan.pl's files mode reads content directly, so no diff is synthesized here.
+      return 1
+      ;;
+  esac
+  [ -s "$SDG_WORK/diff.txt" ]
+}
+
+TRUNCATED=0
+CI="${CI:-0}"
+
+# Anything that isn't the machine-readable output must stay out of stdout, so --tsv can be
+# piped straight into something else.
+note() {
+  [ "$FORMAT" = "tsv" ] && return 0
+  [ "$QUIET" = "1" ] && return 0
+  echo "$@"
+}
+
+if ! collect_paths; then
+  note "$SDG_PREFIX: nothing to scan (no files in scope)."
+  sdg_workdir_free
+  exit 0
+fi
+
+path_count="$(grep -c . "$SDG_WORK/paths.list" 2>/dev/null || echo 0)"
+path_count="${path_count//[[:space:]]/}"
+case "$path_count" in ''|*[!0-9]*) path_count=0 ;; esac
+
+if [ "$MODE" = "repo" ]; then
+  blob_count=0
+  if [ -s "$SDG_WORK/objects" ] || git rev-list --objects --all >/dev/null 2>&1; then
+    note "$SDG_PREFIX: scanning every blob ever committed to this repo..."
+    if scan_repo_blobs; then
+      blob_count="$(grep -o 'sdg-blobs=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | tail -1 | cut -d= -f2)"
+      case "$blob_count" in ''|*[!0-9]*) blob_count=0 ;; esac
+      skipped="$(grep -o 'sdg-skipped=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | tail -1 | cut -d= -f2)"
+      [ -n "${skipped:-}" ] && [ "$skipped" != "0" ] && TRUNCATED=1
+      attribute_commits
+    fi
+  fi
+  [ -s "$SDG_WORK/findings.tsv" ] || : > "$SDG_WORK/findings.tsv"
+elif [ "$MODE" = "path" ]; then
+  note "$SDG_PREFIX: scanning $path_count file(s) under $ROOT ..."
+  # Scan each file's content and its filename in one pass: `files` mode reads the path list
+  # on stdin, so there is no diff to synthesize and no paths.list indirection. The path list
+  # is relative to ROOT, so the scan has to run from there too - otherwise every open() of a
+  # relative path fails and the folder silently scans as empty.
+  ( cd "$ROOT" \
+      && SDG_LOCAL_IGNORE_FILE=".sdgignore" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
+         perl "$SDG_SCAN" files < "$SDG_WORK/paths.list" \
+         > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log" )
+else
+  collect_content || true
+  if [ -s "$SDG_WORK/diff.txt" ]; then
+    case "$MODE" in
+      staged) note "$SDG_PREFIX: scanning $path_count staged file(s) ..." ;;
+      range)  note "$SDG_PREFIX: scanning $RANGE ($path_count path(s) touched) ..." ;;
+      *)      note "$SDG_PREFIX: scanning history ($path_count distinct path(s) touched) ..." ;;
+    esac
+    SDG_PATHS_LIST="$SDG_WORK/paths.list"
+    sdg_scan "$SDG_WORK/diff.txt" "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+  else
+    : > "$SDG_WORK/findings.tsv"
+  fi
+fi
+
+sdg_paths_load "$SDG_WORK/paths.tsv"
+
+if [ "$FORMAT" = "tsv" ]; then
+  [ "$QUIET" = "1" ] || cat "$SDG_WORK/findings.tsv"
+  [ -s "$SDG_WORK/findings.tsv" ] && { sdg_workdir_free; exit 1; }
+  sdg_workdir_free
+  exit 0
+fi
+
+if [ ! -s "$SDG_WORK/findings.tsv" ]; then
+  [ "$QUIET" = "1" ] || {
+    echo "$SDG_PREFIX: clean - no findings in $MODE."
+    [ "$MODE" = "repo" ] && [ "${blob_count:-0}" -gt 0 ] && \
+      echo "  Scanned ${blob_count} blob(s) - every version of every file ever committed."
+    [ "$TRUNCATED" = "1" ] && echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+  }
+  sdg_workdir_free
+  exit 0
+fi
+
+if [ "$QUIET" != "1" ]; then
+  sdg_report "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+  if [ "$MODE" = "repo" ] && [ "${blob_count:-0}" -gt 0 ]; then
+    echo "$SDG_PREFIX: scanned ${blob_count} blob(s) - every version of every file ever committed."
+  fi
+  [ "$TRUNCATED" = "1" ] && echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+  repo_guidance
+fi
+
+# CI: machine-readable annotations on top of the exit code, so a failing check shows up
+# inline on the diff in a pull request instead of only in the log.
+if [ "$CI" = "1" ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+  while IFS=$'\t' read -r idx line label key masked count commit blob versions; do
+    path="${SDG_PATHS[idx]}"
+    printf '::error file=%s,line=%s::%s (%s)\n' \
+      "${path:-.}" "${line:-0}" "$label" "$masked"
+  done < "$SDG_WORK/findings.tsv"
+fi
+
+sdg_workdir_free
+exit 1

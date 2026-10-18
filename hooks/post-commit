@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Machine-wide post-commit guard: the safety net for `git commit --no-verify`.
+#
+# --no-verify skips pre-commit and commit-msg, but *not* post-commit. That makes this the
+# one hook point that still sees a commit made deliberately past the guard. It cannot
+# un-commit (git ignores its exit status), so it warns loudly and says exactly how to undo
+# it while nothing has been pushed yet - which is the window where a leaked secret is still
+# an inconvenience rather than an incident.
+#
+# It is deliberately quiet: scanning one commit is cheap, and when the pre-commit hook did
+# its job there is nothing to say.
+#
+# Env:
+#   SDG_POST_COMMIT=0  disable this hook (its message is easy to miss in a busy terminal)
+set -uo pipefail
+
+# shellcheck source=./sdglib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sdglib.sh" || exit 0
+
+if [ "${SDG_POST_COMMIT:-1}" = "0" ]; then
+  exit 0
+fi
+
+sdg_require_engine
+sdg_build_customer_pattern
+sdg_workdir_new
+
+head_sha="$(git rev-parse --short HEAD 2>/dev/null)" || { sdg_workdir_free; exit 0; }
+
+# One commit's diff only - this runs after every commit in every repo, so it stays small.
+git show --no-ext-diff --no-textconv --no-color --no-renames \
+  --src-prefix=a/ --dst-prefix=b/ -U0 --format='commit %H' \
+  HEAD > "$SDG_WORK/diff.txt" 2>/dev/null || { sdg_workdir_free; exit 0; }
+
+if [ ! -s "$SDG_WORK/diff.txt" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+git show --name-only --format= --no-renames HEAD 2>/dev/null \
+  | grep . | LC_ALL=C sort -u > "$SDG_WORK/paths.list"
+
+SDG_PATHS_LIST="$SDG_WORK/paths.list"
+sdg_scan "$SDG_WORK/diff.txt" "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+
+if [ ! -s "$SDG_WORK/findings.tsv" ]; then
+  sdg_workdir_free
+  exit 0
+fi
+
+sdg_report "$SDG_WORK/paths.tsv" "$SDG_WORK/findings.tsv"
+echo ""
+echo "$SDG_PREFIX: COMMIT $head_sha WAS CREATED WITH FINDINGS IN IT - it is not pushed yet."
+echo ""
+echo "  This commit slipped past pre-commit, so it was either made with --no-verify or the"
+echo "  guard was not active when it was made. Undo it now, while it is still local:"
+echo ""
+echo "    git reset --soft HEAD~1    # keeps your changes staged, undoes the commit"
+echo "    # fix the files listed above, then commit again"
+echo ""
+echo "  If a finding is a known false positive, add the path to .sdgignore and amend:"
+echo "    git commit --amend --no-edit"
+sdg_workdir_free
+exit 0

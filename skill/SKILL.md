@@ -21,6 +21,10 @@ Not reliably catchable by regex: a customer's company name in prose. There's no 
 pattern for that — when scanning, actually read file/doc content for it, don't just
 grep. That's the part a plain hook can't do and this skill exists to cover.
 
+Also not reliably catchable by content patterns: a file whose *name* is the secret
+(`id_rsa`, `store.p12`, `.env`, `kubeconfig`). Check filenames too — a diff of those often
+contains no added text lines at all.
+
 ## When to run this
 
 - Before `git commit` / `git push` / opening a PR, in **any** repo, not just the current one.
@@ -44,22 +48,70 @@ Two modes, depending on what's asked:
    confirmation; the ask to scan-and-anonymize the tree *is* the confirmation. Report a
    summary afterward (see "Repo/folder anonymize mode" below).
 
+In both modes, the deliverable is a file list: name every file you found something in,
+and say which lines, so the fix is actionable without re-deriving it.
+
 ## How to scan
 
 Scope, in order of preference: staged changes (`git diff --cached`) if there's a git
 repo with staged content; otherwise `git diff` against the base branch; otherwise the
 specific file(s) or pasted text pointed at.
 
-Grep the scope for each category below. **Never print a matched secret value verbatim
-in your response** — report `file:line`, the category, and a masked preview (first 3-4
-chars + `***`) only. Echoing the full value into a chat transcript is itself a leak.
+Report findings as **`file:line`, grouped by file**, then end with an explicit list of the
+files that have to be fixed, each with its finding count and the affected lines. The file
+names are the actionable part — "there's a credential in here" isn't, "these four files
+need fixing, at these lines" is. This mirrors what the companion hooks print, so a scan by
+either tool reads the same way.
+
+**Never print a matched secret value verbatim in your response** — report `file:line`, the
+category, and a masked preview (first 3-4 chars + `***`) only. Echoing the full value into
+a chat transcript is itself a leak.
 
 Secrets & credentials:
 - Private key material: `-----BEGIN[ A-Z]*PRIVATE KEY-----`
 - AWS access key: `AKIA[0-9A-Z]{16}`
-- JWT-shaped token: `eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`
-- Generic credential assignment: `(?i)(api[_-]?key|secret|token|passwd|password|access[_-]?key)\s*[:=]\s*['"]?[A-Za-z0-9/+_.-]{12,}`
+- JWT-shaped token: `eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` (this also
+  covers Azure AD access tokens, which are JWTs)
+- Generic credential assignment: `(?i)(api[_-]?key|secret|token|passwd|password|access[_-]?key)\s*[:=]\s*['"]?[A-Za-z0-9/+_.=\-~]{12,}`
+  (note the `~` and `=`: Azure AD client secrets contain them, and a value class without them
+  detects the secret and then fails to match it)
 - JFrog-style keys: `AKCp[a-zA-Z0-9]{10,}` (encrypted password/API key), `cmVmdGtu[A-Za-z0-9]{10,}` (access-token base64 prefix)
+- Common prefixed tokens: `gh[pousr]_[A-Za-z0-9]{20,}`, `github_pat_…`, `xox[baprse]-…`, `sk_live_…`, `SG.…`, `AIza…`
+- GCP OAuth access tokens: `ya29\.[A-Za-z0-9_-]{20,}`
+- Azure storage account keys: `AccountKey=[A-Za-z0-9+/]{60,}={0,2}` — these appear in
+  connection strings with no credential keyword anywhere near them, which is why the
+  generic rule above never sees them
+- Azure SAS signatures: `sig=…` on a `core.windows.net` / `azureedge.net` URL, or a
+  `SharedAccessSignature … sig=…` parameter (scoped that way so it can't claim a webhook's
+  `sig=`)
+- AWS secret access keys have no prefix — only adjacency catches them
+  (`aws_secret_access_key = <40 chars>`)
+- Connection strings with inline credentials: `(postgres|postgresql|mysql|mariadb|mongodb
+  \+srv|redis|rediss|amqp|amqps|kafka|ldap|ldaps|ftps?|https?|jdbc:[a-z]+|memcached|
+  elasticsearch)://[user]:password@host` — no keyword anywhere near these, and the
+  empty-username form (`scheme://:<password>@<host>`) doesn't even look like an email, so a
+  database password will commit with only the host reported unless you look for this shape
+- Chat webhooks: `hooks.slack.com/services/T…/B…/…`, `discord(app).com/api/webhooks/<id>/<token>`
+  — a leaked webhook is a phishing channel, not just a credential
+- Registry tokens: `glpat-`/`gldt-`/`gldpt-` (GitLab), `npm_[A-Za-z0-9]{36}`, `pypi-AgEIcHlwaS5vcmc…`
+- Kubernetes: `k8s-aws-v1.…` (EKS bearer token), and the `client-key-data` /
+  `client-certificate-data` / `certificate-authority-data` base64 blobs of an inlined
+  kubeconfig (service-account tokens are JWTs, so the rule above gets those)
+- Ansible vault: a `$ANSIBLE_VAULT;1.1;AES256` header line — no plaintext in the repo, but a vault
+  password living next to it is a real exposure; report it, never "redact" it
+- AWS account IDs in ARNs: `arn:aws:…:123456789012:` — identifies the company and attributes
+  a leaked key to it
+
+Credential-bearing **filenames** (a diff of these often has no added text lines at all, so
+content patterns miss them): `id_rsa`, `*.pem`, `*.key`, `*.p12`, `*.jks`, `*.keystore`,
+`.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `.ssh/`, `.kube/config`,
+`.docker/config.json`, `kubeconfig`, `secrets.*`. These can't be redacted by rewriting
+text — the fix is to remove them from the repo and gitignore them, or move them to a
+secret store.
+
+Not mechanically catchable, and worth reading for by hand: internal hostnames
+(`vcenter.corp.internal`, `prod-cluster.k8s.local`), customer-named namespaces, and the
+company's own domain in prose. That's the semantic pass.
 
 Infra:
 - Any IPv4 address, public or private — flag everything except loopback (`127.*`) and
@@ -76,6 +128,11 @@ PII:
 - Personal names appearing near words like "customer", "contact", "attendee",
   "reported by" — judgment call, not a regex.
 
+For anything bigger than one commit — full history, a folder being exported, a whole repo
+before publishing — you can run `sdg-scan --history` / `sdg-scan --path <dir>` instead of
+grepping by hand. It uses the same rules as the hooks and prints the same file-first
+report; it never edits anything.
+
 ## Redacting — do this in place, don't just report
 
 For the mechanical categories (secrets, key material, public IPs, non-allowlisted
@@ -89,12 +146,24 @@ first, and so a follow-up scan comes back clean instead of re-flagging its own o
 | AWS access key | `<REDACTED_AWS_ACCESS_KEY>` |
 | JWT | `<REDACTED_JWT>` |
 | Generic credential value (`api_key = "..."`, etc.) | keep the key name, replace only the value with `REDACTED` |
+| GCP OAuth token (`ya29.…`) | `<REDACTED_GCP_OAUTH_TOKEN>` |
+| Azure storage key (`AccountKey=…`) | `<REDACTED_AZURE_STORAGE_KEY>` |
+| Azure SAS signature (`sig=…`) | `<REDACTED_AZURE_SAS_TOKEN>` (keep the rest of the URL) |
+| Connection-string password (`scheme://user:pw@host`) | `<REDACTED_URL_CREDENTIAL>` (keep scheme/user/host) |
+| Slack / Discord webhook | `<REDACTED_SLACK_WEBHOOK>` / `<REDACTED_DISCORD_WEBHOOK>` (keep the URL prefix) |
+| GitLab / npm / PyPI token | `<REDACTED_GITLAB_TOKEN>` / `<REDACTED_NPM_TOKEN>` / `<REDACTED_PYPI_TOKEN>` |
+| Kubernetes EKS token / kubeconfig key blob | `<REDACTED_K8S_TOKEN>` / `<REDACTED_K8S_CREDENTIAL>` |
+| AWS account ID in an ARN | `<REDACTED_AWS_ACCOUNT_ID>` |
 | JFrog API key (`AKCp...`) | `<REDACTED_JFROG_API_KEY>` |
 | JFrog access token (`cmVmdGtu...`) | `<REDACTED_JFROG_ACCESS_TOKEN>` |
 | Public IPv4 | `203.0.113.10` (RFC 5737 TEST-NET-3 documentation range — already excluded from re-detection, same as `198.51.100.*` and `192.0.2.*`) |
 | Private IPv4 (`10.*`, `172.16-31.*`, `192.168.*`) | `10.0.0.1` (loopback `127.*`/`0.0.0.0` stay as-is — never customer-identifying) |
 | Email (non-allowlisted) | `user@example.com` |
 | Customer/company name (from `~/.claude/sensitive-data-guard-customers.txt`, if matched exactly) | `<REDACTED_CUSTOMER_NAME>` |
+
+Use the hook's exact placeholders for the categories it also covers (GitHub/Slack/Stripe/
+SendGrid/Google tokens, AWS secret keys) so a file looks identical whichever tool touched
+it first, and so a follow-up scan comes back clean instead of re-flagging its own output.
 
 For semantic hits with no fixed placeholder — a customer/company name in prose not on
 the denylist file above, a customer-tied hostname/tenant/cluster name, a personal
@@ -152,10 +221,11 @@ publishing it, handing it off) — not the default check-before-commit flow.
 5. **Edit in place** as you go — don't batch everything into one pass at the end, and
    don't stop for per-instance confirmation. Skip only clear false positives (test
    fixtures, doc placeholders) and note why.
-6. **Report a summary when done**: file count touched, a category breakdown, and the
-   name→placeholder mapping used (so the user can sanity-check "Customer A" was really
-   the company they think it was). Never print an unredacted matched value in that
-   summary — masked preview only, same rule as check mode.
+6. **Report a summary when done**: an explicit list of the files you touched (each with its
+   finding count), a category breakdown, and the name→placeholder mapping used (so the
+   user can sanity-check "Customer A" was really the company they think it was). Never
+   print an unredacted matched value in that summary — masked preview only, same rule as
+   check mode.
 7. **Propose denylist additions** — for any confirmed customer name from this run that
    *isn't* already in `~/.claude/sensitive-data-guard-customers.txt`, list them together
    and ask once (not per-name) whether to add them. If yes, append them (one name per
@@ -166,17 +236,43 @@ publishing it, handing it off) — not the default check-before-commit flow.
 
 ## Companion enforcement
 
-A machine-wide git `pre-commit` hook, installed by this skill's companion
+A machine-wide set of git hooks, installed by this skill's companion
 `sensitive-data-guard` repo's `install.sh` (wired via `git config --global
-core.hooksPath`), runs the mechanical half of this automatically on every commit in
-every repo on this machine: it flags/redacts secrets, key material, public *and*
-private IPs, non-allowlisted emails, and exact denylisted customer names (from
-`~/.claude/sensitive-data-guard-customers.txt`) in the staged diff, using the same
-placeholder table above, then either blocks the commit for you to fix manually or
-redacts-and-re-blocks-for-review, depending on which you pick when it asks. It chains
-to any repo-local `.git/hooks/pre-commit` first, so it won't break tools like the
-Python `pre-commit` framework that install their own hook file directly.
+core.hooksPath`), runs the mechanical half of this automatically:
 
-This skill covers what the hook can't: semantic redaction of prose, docs, pasted
+- `pre-commit` — the staged diff: flags/redacts secrets, key material, credential-bearing
+  filenames, public *and* private IPs, non-allowlisted emails, and exact denylisted
+  customer names, then either blocks the commit for you to fix manually or
+  redacts-and-re-blocks-for-review, depending on which you pick when it asks. It chains
+  to any repo-local `.git/hooks/pre-commit` first, so it won't break tools like the
+  Python `pre-commit` framework that install their own hook file directly.
+- `prepare-commit-msg` — the commit message, which is where pasted tokens and log excerpts
+  end up. Uses `prepare-commit-msg` rather than `commit-msg` because `--no-verify` skips
+  `commit-msg`.
+- `post-commit` — the commit that was just created. `--no-verify` doesn't skip this one,
+  so it's the safety net for commits made deliberately past the guard: it can't un-commit,
+  but it says exactly how to `git reset --soft HEAD~1` while nothing is pushed yet.
+- `pre-push` — the commits about to be pushed (secrets already committed, or committed
+  with `--no-verify`, would otherwise go out unseen) plus the push target: a remote that
+  isn't pre-approved asks for confirmation, and a token embedded in a remote URL is
+  reported and masked.
+
+False positives are excused narrowly rather than by disabling the guard: a trailing
+`// sdg:ignore [label]` comment on one line, or path globs in `.sdgignore` at the repo
+root. `git commit --no-verify` remains the blunt last resort.
+
+`sdg-scan --history` / `sdg-scan --path <dir>` run the same rules over full history, a
+folder being exported, or CI.
+
+For "is this repo dirty, ever?" — a repo you inherited, are about to publish, or are
+auditing — `sdg-scan` with no arguments scans **every blob ever committed**, including
+files that were deleted, and reports the commits containing each finding. `sdg-scan
+--reflog` adds objects that are no longer reachable from any ref but are still recoverable
+(where a secret goes when someone `git reset`s it away). Neither mode edits anything.
+When a secret is found in history, the only order that works is **rotate the credential
+first, then rewrite history**: a rewrite only helps if the secret is also no longer valid,
+and if the repo has a remote it may already be published.
+
+This skill covers what the hooks can't: semantic redaction of prose, docs, pasted
 logs/transcripts, and anything you want checked before it's even staged — plus the
-whole-repo/folder anonymize mode above, which the hook (staged-diff only) can't do.
+whole-repo/folder anonymize mode above, which the hooks (staged-diff only) can't do.

@@ -8,6 +8,7 @@ SKILL_NAME="sensitive-data-guard"
 GIT_HOOKS_DIR="${GIT_HOOKS_DIR:-$HOME/.git-hooks}"
 FORCE=0
 YES=0
+MINIMAL=0
 CURSOR_RULE_TARGET=""
 CURSOR_RULE_SWEEP_ROOT=""
 
@@ -18,6 +19,7 @@ while [ "$i" -lt "${#args[@]}" ]; do
   case "$arg" in
     --force) FORCE=1 ;;
     --yes) YES=1 ;;
+    --minimal) MINIMAL=1 ;;
     --cursor-rule)
       i=$((i+1))
       CURSOR_RULE_TARGET="${args[$i]:-}"
@@ -27,10 +29,12 @@ while [ "$i" -lt "${#args[@]}" ]; do
       CURSOR_RULE_SWEEP_ROOT="${args[$i]:-}"
       ;;
     -h|--help)
-      echo "Usage: $0 [--force] [--cursor-rule <repo-path>] [--cursor-rule-sweep <root>] [--yes]"
+      echo "Usage: $0 [--force] [--minimal] [--cursor-rule <repo-path>] [--cursor-rule-sweep <root>] [--yes]"
       echo ""
       echo "  --force                    point git's global core.hooksPath at $GIT_HOOKS_DIR"
       echo "                             even if it's already set to something else"
+      echo "  --minimal                  install only the pre-commit hook (staged diff),"
+      echo "                             skipping pre-push/post-commit/prepare-commit-msg/sdg-scan"
       echo "  --cursor-rule <dir>        also copy the Cursor rule into <dir>/.cursor/rules/"
       echo "                             (one repo — see NOTE below for true global scope)"
       echo "  --cursor-rule-sweep <root> find every git repo under <root> and copy the rule"
@@ -174,11 +178,27 @@ echo "      $SCRIPT_DIR/cursor-rule/sensitive-data-guard.mdc"
 echo "    For one repo instead: --cursor-rule <path>"
 echo "    For every repo under a directory: --cursor-rule-sweep <root> [--yes]"
 
-echo "==> Installing git pre-commit hook"
+echo "==> Installing git hooks"
 mkdir -p "$GIT_HOOKS_DIR"
-cp "$SCRIPT_DIR/hooks/pre-commit" "$GIT_HOOKS_DIR/pre-commit"
-chmod +x "$GIT_HOOKS_DIR/pre-commit"
-echo "    -> $GIT_HOOKS_DIR/pre-commit"
+# sdglib.sh/scan.pl/redact.pl are the shared engine every hook below calls into; they're
+# installed alongside the hooks themselves rather than referenced from the skill directory.
+for _f in sdglib.sh scan.pl redact.pl pre-commit pre-push post-commit prepare-commit-msg sdg-scan; do
+  cp "$SCRIPT_DIR/hooks/$_f" "$GIT_HOOKS_DIR/$_f"
+  chmod +x "$GIT_HOOKS_DIR/$_f"
+done
+if [ "$MINIMAL" = "1" ]; then
+  rm -f "$GIT_HOOKS_DIR/pre-push" "$GIT_HOOKS_DIR/post-commit" \
+        "$GIT_HOOKS_DIR/prepare-commit-msg" "$GIT_HOOKS_DIR/sdg-scan"
+  echo "    -> $GIT_HOOKS_DIR/pre-commit (--minimal: staged-diff hook only)"
+  echo "    -> engine: sdglib.sh scan.pl redact.pl"
+else
+  echo "    -> $GIT_HOOKS_DIR/pre-commit          staged diff"
+  echo "    -> $GIT_HOOKS_DIR/prepare-commit-msg  commit messages (survives --no-verify)"
+  echo "    -> $GIT_HOOKS_DIR/post-commit         safety net for --no-verify commits"
+  echo "    -> $GIT_HOOKS_DIR/pre-push            commits about to be pushed + push target"
+  echo "    -> $GIT_HOOKS_DIR/sdg-scan            history / folder / CI scans"
+  echo "    -> engine: sdglib.sh scan.pl redact.pl"
+fi
 
 CUSTOMER_LIST_FILE="$HOME/.claude/sensitive-data-guard-customers.txt"
 if [ ! -e "$CUSTOMER_LIST_FILE" ]; then
@@ -224,6 +244,7 @@ else
 fi
 
 echo ""
-echo "Done. Sanity check: in any repo, 'git add' a file containing"
-echo "  AKIAABCDEFGHIJKLMNOP"
+echo "Done. Sanity check: in any repo, 'git add' a file containing a value shaped"
+echo "  like an AWS access key (AKIA followed by 16 uppercase alphanumerics)"
 echo "and try to commit it — it should be blocked."
+echo "Then try 'git push' to a remote that isn't 'origin' — it should ask first."

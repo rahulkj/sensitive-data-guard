@@ -6,12 +6,27 @@ alwaysApply: true
 Before committing, pushing, opening a PR, or writing content into a doc/export meant to
 leave this machine, check the change for:
 
-- Secrets/credentials (API keys, tokens, passwords, private key material)
+- Secrets/credentials (API keys, tokens, passwords, private key material, the common
+  prefixed tokens — GitHub `ghp_`, GitLab `glpat-`, Slack `xox*`, Stripe `sk_live_`,
+  SendGrid, Google `AIza`, GCP `ya29.`, npm, PyPI — plus Azure storage keys in
+  `AccountKey=…` connection strings and Azure SAS `sig=…` parameters)
+- Connection strings with inline credentials (`postgres://user:pw@host`, `redis://:pw@host`,
+  `https://user:pw@host`) and chat webhooks (Slack/Discord) — no keyword near either, and a
+  leaked webhook is a phishing channel
+- Kubernetes: service-account tokens, EKS `k8s-aws-v1.…` tokens, and the
+  `client-key-data` / `certificate-authority-data` blobs of an inlined kubeconfig
+- Credential-bearing *filenames* (`id_rsa`, `*.pem`/`*.key`/`*.p12`/`*.jks`, `.env*`,
+  `.netrc`, `.npmrc`, `kubeconfig`, `secrets.*`) — a diff of these often has no added text
+  lines, so content patterns alone miss them
 - Public *and* private IPv4 addresses (except loopback `127.*` / `0.0.0.0`)
 - Customer/company names — check `~/.claude/sensitive-data-guard-customers.txt` (exact
   match) *and* read the actual content for names not on that list (git remote, README,
   config, comments) — the list won't catch everything, context reasoning will
 - Personal names/emails/phone numbers not on an internal allowlist domain
+
+Report findings as **`file:line`, grouped by file**, then list the files that must be
+fixed with their finding counts — never print a matched secret verbatim, use a masked
+preview (first few characters + `***`).
 
 If something's found: for secrets/IPs/emails, redact in place with a generic
 placeholder and say what you changed. For customer/personal names, either confirm the
@@ -20,7 +35,10 @@ to scan-and-anonymize a whole repo/folder, anonymize directly with one consisten
 placeholder per distinct name for the whole run (e.g. "Customer A", "Customer B") and
 report a summary — don't stop per-instance in that mode.
 
+A known-good path (a fixture full of fake keys) goes in `.sdgignore`, or a single line
+gets a trailing `// sdg:ignore` comment — reach for that before disabling anything.
+
 Full detail: the `sensitive-data-guard` skill at `~/.agent/skills/sensitive-data-guard`
-(symlinked into this tool's skills directory too). A machine-wide git pre-commit hook
-also mechanically catches secrets/IPs/denylisted names on every `git commit`,
-independent of this rule.
+(symlinked into this tool's skills directory too). Machine-wide git hooks (`pre-commit`,
+`prepare-commit-msg`, `post-commit`, `pre-push`) also catch the mechanical cases on every
+commit and push, independent of this rule.
