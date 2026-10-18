@@ -11,9 +11,17 @@ git commit, a doc, or a chat with an AI tool (Claude, Cursor, or otherwise).
 ## What counts as sensitive here
 
 1. **Infra details** — internal/customer hostnames, public-facing IPs tied to a
-   customer environment, kube cluster/context names, tenant subdomains, internal/VPN URLs.
+   customer environment, kube cluster/context names, tenant subdomains, internal/VPN URLs,
+   connection strings with inline credentials (`postgres://user:pw@host`,
+   `redis://:pw@host`).
 2. **Secrets & credentials** — API tokens, JFrog access tokens/API keys, license keys,
-   passwords, private key material, cloud provider keys, JWTs, `.env` values.
+   passwords, private key material, cloud provider keys, JWTs (which also cover Azure AD
+   access tokens), `.env` values, and the common prefixed tokens: GitHub (`ghp_`,
+   `github_pat_`), GitLab (`glpat-`), Slack (`xox*`), Stripe (`sk_live_`), SendGrid
+   (`SG.`), Google (`AIza`), GCP OAuth (`ya29.`), npm, PyPI, Azure storage account keys
+   (`AccountKey=`), Azure SAS signatures (`sig=` on a storage URL), Kubernetes EKS bearer
+   tokens (`k8s-aws-v1.`), kubeconfig key/cert blobs (`client-key-data`,
+   `certificate-authority-data`), Ansible vault headers, and AWS account IDs inside ARNs.
 3. **PII** — customer employee names, emails, or phone numbers appearing in logs,
    support tickets, screenshots, or configs.
 
@@ -22,8 +30,8 @@ pattern for that — when scanning, actually read file/doc content for it, don't
 grep. That's the part a plain hook can't do and this skill exists to cover.
 
 Also not reliably catchable by content patterns: a file whose *name* is the secret
-(`id_rsa`, `store.p12`, `.env`, `kubeconfig`). Check filenames too — a diff of those often
-contains no added text lines at all.
+(`id_rsa`, `store.p12`, `.env`, `kubeconfig`, `.kube/config`, `.docker/config.json`).
+Check filenames too — a diff of those often contains no added text lines at all.
 
 ## When to run this
 
@@ -160,6 +168,14 @@ first, and so a follow-up scan comes back clean instead of re-flagging its own o
 | Private IPv4 (`10.*`, `172.16-31.*`, `192.168.*`) | `10.0.0.1` (loopback `127.*`/`0.0.0.0` stay as-is — never customer-identifying) |
 | Email (non-allowlisted) | `user@example.com` |
 | Customer/company name (from `~/.claude/sensitive-data-guard-customers.txt`, if matched exactly) | `<REDACTED_CUSTOMER_NAME>` |
+| GCP OAuth token (`ya29.…`) | `<REDACTED_GCP_OAUTH_TOKEN>` |
+| Azure storage key (`AccountKey=…`) | `<REDACTED_AZURE_STORAGE_KEY>` |
+| Azure SAS signature (`sig=…`) | `<REDACTED_AZURE_SAS_TOKEN>` (keep the rest of the URL) |
+| Connection-string password (`scheme://user:pw@host`) | `<REDACTED_URL_CREDENTIAL>` (keep scheme/user/host) |
+| Slack / Discord webhook | `<REDACTED_SLACK_WEBHOOK>` / `<REDACTED_DISCORD_WEBHOOK>` (keep the URL prefix) |
+| GitLab / npm / PyPI token | `<REDACTED_GITLAB_TOKEN>` / `<REDACTED_NPM_TOKEN>` / `<REDACTED_PYPI_TOKEN>` |
+| Kubernetes EKS token / kubeconfig key blob | `<REDACTED_K8S_TOKEN>` / `<REDACTED_K8S_CREDENTIAL>` |
+| AWS account ID in an ARN | `<REDACTED_AWS_ACCOUNT_ID>` |
 
 Use the hook's exact placeholders for the categories it also covers (GitHub/Slack/Stripe/
 SendGrid/Google tokens, AWS secret keys) so a file looks identical whichever tool touched
