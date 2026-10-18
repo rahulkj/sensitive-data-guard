@@ -244,17 +244,37 @@ the working tree is meaningless) or the scope is an arbitrary folder.
 
 ## How the skill is wired up
 
-`install.sh` copies `skill/` once to a canonical `~/.agent/skills/sensitive-data-guard`,
-then symlinks that into each tool it finds:
+`install.sh` copies `skill/` once to a canonical `~/.agents/skills/sensitive-data-guard`,
+which is the **agentskills.io standard path** that a large chunk of the ecosystem reads
+from natively:
 
-- `~/.claude/skills/sensitive-data-guard` (always)
-- `~/.cursor/skills-cursor/sensitive-data-guard` or `~/.cursor/skills/...` (if `~/.cursor` exists)
-- `~/.gemini/skills/sensitive-data-guard` (if `~/.gemini` exists — best-effort; Gemini
-  CLI's actual skill-discovery convention isn't confirmed by this script, verify it's
-  picked up)
+- OpenCode, Cline, Amp, Codex, GitHub Copilot, Antigravity, Kiro, Warp, Goose, Hermes
+  (via `external_dirs`)
 
-To wire up another tool, symlink its skills directory to
-`~/.agent/skills/sensitive-data-guard` yourself.
+No extra linking is needed for those. For tools that use their own non-standard path,
+`install.sh` symlinks the canonical copy into them automatically when it detects them:
+
+- Claude Code (`~/.claude/skills`)
+- Cursor (`~/.cursor/skills-cursor` or `~/.cursor/skills`)
+- Gemini CLI (`~/.gemini/skills`, best-effort)
+- OpenCode (`~/.config/opencode/skills`)
+- Hermes (`~/.hermes/skills`)
+- Windsurf (`~/.codeium/windsurf/skills`)
+- Roo Code (`~/.roo/skills`)
+- Continue (`~/.continue/skills`, best-effort)
+
+`~/.agent/skills` (singular) is kept as a back-compat symlink for earlier installs.
+
+To wire up a tool that isn't listed (or to install for a tool you plan to install later),
+symlink its skills directory to `~/.agents/skills/sensitive-data-guard` yourself — or
+re-run `./install.sh` after installing the tool, and it'll pick it up.
+
+### Project-level (so the skill travels with the repo)
+
+`./install.sh --project <path-to-repo>` installs the skill into both
+`<path>/.agents/skills/` and `<path>/.claude/skills/` inside that repo, so anyone who
+clones it and opens it in any agentskills.io-compatible tool (or Claude Code) has the
+skill without running anything.
 
 ## Cursor rule
 
