@@ -133,7 +133,7 @@ sub redact_text {
   # Emails: anything off the allowlist becomes user@example.com.
   if ($need->{'email'}) {
     $text =~ s{([A-Za-z0-9._%+\-]+\@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})}{
-      my $v = $1; ($v =~ m{\@(?:jfrog\.com|example\.com|test\.com|localhost)$}i) ? $v : "user\@example.com"
+      my $v = $1; ($v =~ m{\@(?:jfrog\.com|example\.com|test\.com|localhost|rahul\.win)$}i) ? $v : "user\@example.com"
     }ge;
   }
 

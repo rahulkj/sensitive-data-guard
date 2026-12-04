@@ -9,7 +9,7 @@ tools (Claude Code, Cursor, and anything else pointed at `~/.agent/skills`).
 > and use it for your own personal or internal, **non-commercial** purposes. You may
 > **not** reproduce, distribute, sell, sublicense, or create derivative works from
 > it. **Any commercial use requires the Licensor's prior written consent** — see
-> Section 4 of the license and contact `rahulkj@gmail.com`. This is not an
+> Section 4 of the license and contact `architect@rahul.win`. This is not an
 > open-source license.
 
 ## What it installs

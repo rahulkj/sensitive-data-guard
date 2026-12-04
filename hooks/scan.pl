@@ -101,7 +101,7 @@ my $NAME_LABEL = 'secret-file';
 # flagging it would train people to ignore the report.
 my $IP_IGNORED = qr/\A(?:127\.|0\.0\.0\.0\z|169\.254\.|224\.|225\.|226\.|227\.|228\.|229\.|230\.|231\.|232\.|233\.|234\.|235\.|236\.|237\.|238\.|239\.|240\.|255\.255\.255\.255\z|203\.0\.113\.|198\.51\.100\.|192\.0\.2\.|10\.0\.0\.1\z)/;
 my $IP_PRIVATE = qr/\A(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
-my $EMAIL_ALLOW = qr/\@(?:jfrog\.com|example\.com|test\.com|localhost)\z/i;
+my $EMAIL_ALLOW = qr/\@(?:jfrog\.com|example\.com|test\.com|localhost|rahul\.win)\z/i;
 
 my $CRED_KEYWORD = qr/(?:api[_-]?key|secret|token|passwd|password|access[_-]?key)/i;
 # $CRED_KEYWORD carries its own /i on purpose: a qr// interpolated into a larger pattern

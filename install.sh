@@ -73,7 +73,7 @@ echo "==> License"
 echo "    This software is proprietary (LICENSE in this repo) and is licensed for"
 echo "    personal/internal non-commercial use only. It may not be reproduced,"
 echo "    distributed, or sold. Any commercial use requires the Licensor's prior"
-echo "    written consent (contact rahulkj@gmail.com). By continuing you accept"
+echo "    written consent (contact architect@rahul.win). By continuing you accept"
 echo "    the license terms."
 echo ""
 
