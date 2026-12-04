@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="sensitive-data-guard stops secrets, credentials, PII, and customer-specific data from leaking into git commits, docs, repos, and AI chat tools. Local git hooks, a repo scanner, and an agent skill.">
+  <title>sensitive-data-guard — Stop sensitive data from leaving your machine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Nav -->
+  <header class="site-header">
+    <nav class="nav container">
+      <a class="brand" href="#top" aria-label="sensitive-data-guard home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L4 5.5V11C4 16.1 7.41 20.85 12 22C16.59 20.85 20 16.1 20 11V5.5L12 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M9 12L11 14L15.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">sensitive-data-guard</span>
+      </a>
+      <button class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+        <span></span><span></span>
+      </button>
+      <div class="nav-links" id="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#install">Install</a>
+        <a href="#scan">Scan a repo</a>
+        <a href="#docs">Docs</a>
+        <a class="btn btn-small btn-primary" href="#install">Get started</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <p class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          Local-first. Nothing leaves your machine.
+        </p>
+        <h1 class="hero-title">
+          Stop sensitive data<br>
+          <span class="hero-title-accent">before it leaves.</span>
+        </h1>
+        <p class="hero-lead">
+          <strong>sensitive-data-guard</strong> catches secrets, credentials, internal infra details,
+          PII, and customer names before they end up in a git commit, a doc, an exported repo,
+          or an AI chat. It runs locally as git hooks, a repo scanner, and an agent skill.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#install">
+            Install
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-5 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-secondary" href="#how-it-works">See how it works</a>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18m0 0 5-5m-5 5-5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>No network calls</span>
+          </div>
+          <div class="meta-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>Works in every repo</span>
+          </div>
+          <div class="meta-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <span>Scans 61k lines in ~0.36s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Terminal demo -->
+      <div class="container hero-demo">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <div class="terminal-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="terminal-title">git commit -m "add config"</div>
+            <div class="terminal-badge">blocked</div>
+          </div>
+          <div class="terminal-body">
+<pre><code><span class="t-dim">$</span> git commit -m "add config"
+
+<span class="t-red t-bold">sensitive-data-guard: 2 finding(s) across 1 file(s) require attention.</span>
+
+  <span class="t-white">src/config.py</span>
+  <span class="t-dim">:1</span>               <span class="t-amber">credential-assignment</span>  key="DB_PASSWORD"  <span class="t-dim">s3cr****</span>
+  <span class="t-dim">:4</span>               <span class="t-amber">email</span>                  key="EMAIL"        <span class="t-dim">ops@****</span>
+
+<span class="t-red">sensitive-data-guard: files that must be fixed (1):</span>
+  <span class="t-white">src/config.py</span>  [credential-assignment,email]  2 finding(s) at line 1, line 4
+
+<span class="t-dim">Choose:</span> <span class="t-white">[m]</span> fix manually  <span class="t-white">[o]</span> redact in place &amp; re-stage  <span class="t-white">[Enter]</span> manual</code></pre>
+          </div>
+        </div>
+        <p class="demo-caption">Real findings. Masked previews. Never prints a raw secret.</p>
+      </div>
+    </section>
+
+    <!-- Trust strip -->
+    <div class="trust-strip">
+      <div class="container trust-strip-inner">
+        <span class="trust-label">Built for</span>
+        <ul class="trust-list">
+          <li>Git commits &amp; pushes</li>
+          <li>Repo exports &amp; handoffs</li>
+          <li>AI chat &amp; coding agents</li>
+          <li>Docs, logs &amp; transcripts</li>
+          <li>CI pipelines</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- What it catches -->
+    <section class="section section-features" id="features">
+      <div class="container">
+        <div class="section-heading">
+          <p class="section-label">What it catches</p>
+          <h2>Mechanical checks for patterns.<br>A real read for the rest.</h2>
+          <p>Regex catches the things that have a shape. The agent skill catches the things that don't &mdash; like a customer name buried in a paragraph. You get both.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7.5 10V7.5a4.5 4.5 0 1 1 9 0V10M6 10h12v9H6v-9Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Secrets &amp; credentials</h3>
+            <p>Private keys, AWS keys, JWTs, GitHub/Slack/Stripe/Google tokens, Azure storage keys &amp; SAS signatures, JFrog, npm, PyPI, GitLab, Kubernetes tokens, and generic <code>password = "..."</code> assignments.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3.54-3.54a5 5 0 0 0-7.07-7.07l-2.03 2.02" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.07 0l-3.54 3.54a5 5 0 1 0 7.07 7.07l2.02-2.02" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Connection strings &amp; webhooks</h3>
+            <p>Inline credentials in database and service URLs (<code>postgres://user:pw@host</code>, Redis, Mongo, LDAP, JDBC and more), plus Slack and Discord webhook URLs that could be abused for phishing.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 2v5h5M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Credential-bearing filenames</h3>
+            <p>Catches risky files even when the diff has no added text: <code>.env</code>, <code>id_rsa</code>, <code>*.pem</code>, <code>*.p12</code>, <code>kubeconfig</code>, <code>.npmrc</code>, <code>.docker/config.json</code> and friends.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21s-7-4.35-7-10.2V6.2L12 3l7 3.2v4.6C19 16.65 12 21 12 21Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 8v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Infra details &amp; PII</h3>
+            <p>Public and private IPs, non-allowlisted emails, and internal host/URL patterns. The guard reports what it found and where &mdash; with masked previews, never raw values.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="1.5"/></svg>
+            </div>
+            <h3>Customer names</h3>
+            <p>Maintain a local denylist (<code>~/.claude/sensitive-data-guard-customers.txt</code>) for exact customer/company name matches. The agent skill can also spot names in prose that no regex can catch.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7l9 6 9-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" stroke="currentColor" stroke-width="1.5"/></svg>
+            </div>
+            <h3>Cloud &amp; platform identifiers</h3>
+            <p>AWS account IDs inside ARNs, Azure storage endpoints, GCP OAuth tokens, and EKS bearer tokens. Not always "a secret" on their own, but enough to attribute a leak to a real environment.</p>
+          </article>
+        </div>
+
+        <p class="features-note">
+          <span class="note-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </span>
+          <span>Low-noise by design. HCL/Terraform references like <code>var.x</code> or <code>listKeys(...)</code> are left alone. Findings are masked, grouped by file, and include the exact lines to fix.</span>
+        </p>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section section-how" id="how-it-works">
+      <div class="container">
+        <div class="section-heading">
+          <p class="section-label">How it works</p>
+          <h2>Four hooks. One scanner. One skill.</h2>
+          <p>Defense in depth across the places data actually leaks: staged diffs, commit messages, past commits, pushes, whole repos, and the AI tools you work in.</p>
+        </div>
+
+        <div class="how-grid">
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">git hook</span>
+              <span class="how-status how-status-block">blocks</span>
+            </div>
+            <h3><code>pre-commit</code></h3>
+            <p>Scans the staged diff before a commit lands. Offers to redact findings in place and re-stage, or lets you fix them manually.</p>
+          </div>
+
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">git hook</span>
+              <span class="how-status how-status-block">blocks</span>
+            </div>
+            <h3><code>prepare-commit-msg</code></h3>
+            <p>Checks the commit message itself. A secret pasted into a message is just as leaked as one in code.</p>
+          </div>
+
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">git hook</span>
+              <span class="how-status how-status-warn">warns</span>
+            </div>
+            <h3><code>post-commit</code></h3>
+            <p>Catches what <code>--no-verify</code> skipped. It can't un-commit, but it warns loudly and tells you exactly how to <code>git reset</code>.</p>
+          </div>
+
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">git hook</span>
+              <span class="how-status how-status-block">blocks</span>
+            </div>
+            <h3><code>pre-push</code></h3>
+            <p>Scans the commits about to be pushed and checks where they're going. Flags unapproved remotes and token-bearing remote URLs.</p>
+          </div>
+
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">cli</span>
+              <span class="how-status how-status-report">reports</span>
+            </div>
+            <h3><code>sdg-scan</code></h3>
+            <p>Audits what hooks can't see: full repo history, reflog-reachable secrets, a folder being exported, or CI. Never edits &mdash; it reports with the right remediation order.</p>
+          </div>
+
+          <div class="how-card">
+            <div class="how-card-top">
+              <span class="how-tag">agent skill</span>
+              <span class="how-status how-status-read">reads</span>
+            </div>
+            <h3><code>sensitive-data-guard</code></h3>
+            <p>A skill for Claude Code, Cursor, OpenCode, and other agents. It does the semantic read a regex can't: customer names in prose, risky context, and repo-wide anonymization.</p>
+          </div>
+        </div>
+
+        <div class="how-flow">
+          <div class="how-flow-label">A typical catch</div>
+          <ol class="flow-steps">
+            <li class="flow-step">
+              <span class="flow-num">1</span>
+              <div>
+                <strong>You stage a change</strong>
+                <span>A config file includes a real password.</span>
+              </div>
+            </li>
+            <li class="flow-step">
+              <span class="flow-num">2</span>
+              <div>
+                <strong>pre-commit scans the diff</strong>
+                <span>Findings are grouped by file and line, with masked previews.</span>
+              </div>
+            </li>
+            <li class="flow-step">
+              <span class="flow-num">3</span>
+              <div>
+                <strong>You choose the fix</strong>
+                <span>Redact in place and re-stage, or fix manually. The commit stays blocked until it's clean.</span>
+              </div>
+            </li>
+            <li class="flow-step">
+              <span class="flow-num">4</span>
+              <div>
+                <strong>Clean commit goes through</strong>
+                <span>The placeholder is safe to re-scan, so the guard doesn't flag its own output.</span>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section class="section section-install" id="install">
+      <div class="container">
+        <div class="install-layout">
+          <div class="install-copy">
+            <p class="section-label">Install</p>
+            <h2>One command. Every repo on your machine.</h2>
+            <p class="install-lead">
+              The installer sets up the git hooks globally via <code>core.hooksPath</code>, installs the <code>sdg-scan</code> command, and wires the agent skill into the tools it finds on your machine.
+            </p>
+            <ul class="check-list">
+              <li>
+                <span class="check" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4 10-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span><strong>Idempotent.</strong> Re-run anytime to pick up updates.</span>
+              </li>
+              <li>
+                <span class="check" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4 10-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span><strong>Non-destructive.</strong> Your customer denylist is never overwritten.</span>
+              </li>
+              <li>
+                <span class="check" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4 10-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span><strong>Chain-safe.</strong> Pre-commit chains to any existing repo-local hook.</span>
+              </li>
+              <li>
+                <span class="check" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4 10-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span><strong>Local only.</strong> No telemetry, no network calls, no uploads.</span>
+              </li>
+            </ul>
+            <p class="install-note">Prefer the minimal setup? Use <code>./install.sh --minimal</code> to install only the <code>pre-commit</code> hook.</p>
+          </div>
+
+          <div class="install-card">
+            <div class="code-block">
+              <div class="code-block-bar">
+                <span class="code-block-label">Terminal</span>
+                <button class="copy-btn" data-copy="git clone https://github.com/rahulkj/sensitive-data-guard.git&#10;cd sensitive-data-guard&#10;./install.sh" aria-label="Copy install commands">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.5"/></svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <pre class="code-block-body"><code><span class="t-dim">$</span> git clone https://github.com/rahulkj/sensitive-data-guard.git
+<span class="t-dim">$</span> cd sensitive-data-guard
+<span class="t-dim">$</span> ./install.sh</code></pre>
+            </div>
+
+            <div class="install-options">
+              <p class="install-options-title">Other install modes</p>
+              <div class="install-option">
+                <code>./install.sh --minimal</code>
+                <span>Only the pre-commit hook</span>
+              </div>
+              <div class="install-option">
+                <code>./install.sh --project &lt;path&gt;</code>
+                <span>Install the skill into a repo so it travels with it</span>
+              </div>
+              <div class="install-option">
+                <code>./install.sh --cursor-rule &lt;path&gt;</code>
+                <span>Add the Cursor rule to a specific project</span>
+              </div>
+              <div class="install-option">
+                <code>./uninstall.sh</code>
+                <span>Remove hooks, skill, and scanner</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scan a repo -->
+    <section class="section section-scan" id="scan">
+      <div class="container">
+        <div class="scan-layout">
+          <div class="scan-copy">
+            <p class="section-label">Scan a whole repo</p>
+            <h2>Hooks catch new mistakes.<br><span class="text-green">sdg-scan finds old ones.</span></h2>
+            <p class="scan-lead">
+              A staged-diff hook can't tell you whether a repo is dirty <em>ever</em>. <code>sdg-scan</code> can &mdash; across full history, reflog-reachable objects, an explicit range, or a folder you're about to zip and hand off.
+            </p>
+            <div class="scan-points">
+              <div class="scan-point">
+                <h3>Blob-based by default</h3>
+                <p>Scans unique blobs, not every patch. Cost tracks repo size, not history depth. Deleted files are still examined.</p>
+              </div>
+              <div class="scan-point">
+                <h3>Actionable remediation</h3>
+                <p>Findings name the commits that contain them. The report tells you the only safe order: <strong>rotate the credential first</strong>, then decide about history.</p>
+              </div>
+              <div class="scan-point">
+                <h3>CI-ready</h3>
+                <p>Use <code>--ci</code> for non-interactive runs and GitHub Actions annotations. <code>--tsv</code> and <code>--quiet</code> are there for automation.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="scan-terminal">
+            <div class="terminal">
+              <div class="terminal-bar">
+                <div class="terminal-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="terminal-title">sdg-scan</div>
+              </div>
+              <div class="terminal-body">
+<pre><code><span class="t-dim"># every blob ever committed to this repo</span>
+<span class="t-dim">$</span> sdg-scan
+
+<span class="t-dim"># include objects only the reflog can still reach</span>
+<span class="t-dim">$</span> sdg-scan --reflog
+
+<span class="t-dim"># see which commit introduced each finding</span>
+<span class="t-dim">$</span> sdg-scan --history
+
+<span class="t-dim"># scan an explicit range</span>
+<span class="t-dim">$</span> sdg-scan --range v1.0..HEAD
+
+<span class="t-dim"># scan a folder before exporting/zipping</span>
+<span class="t-dim">$</span> sdg-scan --path ~/my-export
+
+<span class="t-dim"># CI mode: exit 1 on findings, emit annotations</span>
+<span class="t-dim">$</span> sdg-scan --ci</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Agent skill / ecosystem -->
+    <section class="section section-ecosystem" id="ecosystem">
+      <div class="container">
+        <div class="section-heading section-heading-center">
+          <p class="section-label">Works with your tools</p>
+          <h2>One skill, wired into the agents you already use.</h2>
+          <p>The installer places the skill at the standard <code>~/.agents/skills</code> path and symlinks it into supported tools it detects. No per-tool setup ritual.</p>
+        </div>
+
+        <div class="ecosystem-grid">
+          <div class="eco-pill">Claude Code</div>
+          <div class="eco-pill">Cursor</div>
+          <div class="eco-pill">OpenCode</div>
+          <div class="eco-pill">Codex</div>
+          <div class="eco-pill">GitHub Copilot</div>
+          <div class="eco-pill">Cline</div>
+          <div class="eco-pill">Windsurf</div>
+          <div class="eco-pill">Gemini CLI</div>
+          <div class="eco-pill">Amp</div>
+          <div class="eco-pill">Roo Code</div>
+          <div class="eco-pill">Continue</div>
+          <div class="eco-pill">Kiro</div>
+          <div class="eco-pill">Warp</div>
+          <div class="eco-pill">Goose</div>
+        </div>
+
+        <div class="ecosystem-cards">
+          <div class="eco-card">
+            <h3>Automatic context in Cursor</h3>
+            <p>Install the included Cursor rule globally (Settings &rarr; Rules) or per-project with <code>./install.sh --cursor-rule &lt;path&gt;</code> so the guard stays in context.</p>
+          </div>
+          <div class="eco-card">
+            <h3>Travels with the repo</h3>
+            <p>Use <code>./install.sh --project &lt;path&gt;</code> to drop the skill into a repo's <code>.agents/skills/</code> and <code>.claude/skills/</code> folders so collaborators get it on clone.</p>
+          </div>
+          <div class="eco-card">
+            <h3>Repo/folder anonymize mode</h3>
+            <p>Ask your agent to scan and anonymize a whole folder before export. It applies consistent placeholder mappings across mechanical and semantic findings, then reports a summary.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Docs / customize -->
+    <section class="section section-docs" id="docs">
+      <div class="container">
+        <div class="docs-layout">
+          <div class="docs-copy">
+            <p class="section-label">Configure &amp; extend</p>
+            <h2>Tuned for real workflows.</h2>
+            <p class="docs-lead">All knobs are environment variables. No config file to learn, no service to run. Set them per repo, per shell, or in CI.</p>
+
+            <div class="docs-actions">
+              <a class="btn btn-secondary" href="https://github.com/rahulkj/sensitive-data-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">
+                Read the full README
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>What it controls</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>SDG_CUSTOMER_LIST_FILE</code></td>
+                  <td>Path to your local customer-name denylist.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_IGNORE_FILE</code></td>
+                  <td>Machine-wide ignore globs for known-safe paths.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_ENTROPY</code></td>
+                  <td>Set to <code>1</code> to also flag high-entropy strings.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_ALLOWED_PUSH_REMOTES</code></td>
+                  <td>Remotes that don't trigger the "where are you pushing?" prompt.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_PUSH_SCAN</code></td>
+                  <td><code>new</code> (default), <code>all</code>, or <code>none</code> for push-time content scanning.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_POST_COMMIT</code></td>
+                  <td>Set to <code>0</code> to disable the post-commit warning hook.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_CHECK_MESSAGE</code></td>
+                  <td>Set to <code>0</code> to disable commit-message scanning.</td>
+                </tr>
+                <tr>
+                  <td><code>SDG_CHOICE</code></td>
+                  <td>Pre-answer the redact prompt (<code>m</code> or <code>o</code>) for automation.</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="table-footnote">Plus performance knobs like <code>SDG_MAX_JOBS</code> and <code>SDG_PARALLEL_MIN_BYTES</code>. See the README for the full list.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="section section-cta">
+      <div class="container cta-inner">
+        <p class="section-label">Get started</p>
+        <h2>Catch the leak before it's a commit.</h2>
+        <p>Install once, protect every repo on your machine. Local, fast, and built for the way sensitive data actually slips out.</p>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="#install">Install sensitive-data-guard</a>
+          <a class="btn btn-secondary" href="https://github.com/rahulkj/sensitive-data-guard" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <div class="footer-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L4 5.5V11C4 16.1 7.41 20.85 12 22C16.59 20.85 20 16.1 20 11V5.5L12 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M9 12L11 14L15.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <p class="footer-name">sensitive-data-guard</p>
+          <p class="footer-tagline">Local-first leak prevention for code, docs, and AI workflows.</p>
+        </div>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <p class="footer-heading">Product</p>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#how-it-works">How it works</a></li>
+            <li><a href="#install">Install</a></li>
+            <li><a href="#scan">Scan a repo</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <p class="footer-heading">Resources</p>
+          <ul>
+            <li><a href="https://github.com/rahulkj/sensitive-data-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a></li>
+            <li><a href="https://github.com/rahulkj/sensitive-data-guard/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
+            <li><a href="https://github.com/rahulkj/sensitive-data-guard" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <p class="footer-heading">Contact</p>
+          <ul>
+            <li><a href="mailto:architect@rahul.win">architect@rahul.win</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p class="footer-legal">Proprietary software, licensed (not sold) under the terms of the repository LICENSE. Personal/internal non-commercial use only. Commercial use requires prior written consent.</p>
+      <p class="footer-copy">&copy; <span id="footer-year"></span> Rahul Jain. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
