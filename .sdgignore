@@ -13,3 +13,9 @@
 hooks/scan.pl
 hooks/redact.pl
 skill/SKILL.md
+
+# These contain the project owner's published contact email / license text and a
+# documented example pattern; not leaked secrets.
+README.md
+LICENSE
+install.sh
