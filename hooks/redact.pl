@@ -45,9 +45,11 @@ sub redact_text {
   # which is why this runs before the line loop below.
   if ($need->{'private-key'}) {
     $text =~ s/-----BEGIN[ A-Z]*PRIVATE KEY-----.*?-----END[ A-Z]*PRIVATE KEY-----/<REDACTED_PRIVATE_KEY_MATERIAL>/gs;
+    # PuTTY private keys: header through the Private-MAC line (or whole file if missing).
+    $text =~ s/PuTTY-User-Key-File-\d+:.*?(?:\nPrivate-MAC:[^\n]*|\z)/<REDACTED_PRIVATE_KEY_MATERIAL>/gs;
   }
 
-  if ($need->{'aws-key'})         { $text =~ s/AKIA[0-9A-Z]{16}/<REDACTED_AWS_ACCESS_KEY>/g; }
+  if ($need->{'aws-key'})         { $text =~ s/(?:AKIA|ASIA)[0-9A-Z]{16}/<REDACTED_AWS_ACCESS_KEY>/g; }
   if ($need->{'jwt-token'})       { $text =~ s/eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}/<REDACTED_JWT>/g; }
   # `!`-delimited, not `{}`: perl's brace matcher inside s{...}{...} miscounts a `{30,}`
   # quantifier and closes the pattern early.
@@ -57,9 +59,15 @@ sub redact_text {
   if ($need->{'sendgrid-key'})    { $text =~ s!SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}!<REDACTED_SENDGRID_KEY>!g; }
   if ($need->{'google-api-key'})  { $text =~ s!AIza[A-Za-z0-9_\-]{30,}!<REDACTED_GOOGLE_API_KEY>!g; }
   if ($need->{'gcp-oauth-token'}) { $text =~ s!ya29\.[A-Za-z0-9_\-]{20,}!<REDACTED_GCP_OAUTH_TOKEN>!g; }
+  if ($need->{'gcp-client-secret'}) { $text =~ s!GOCSPX-[A-Za-z0-9_\-]{20,}!<REDACTED_GCP_CLIENT_SECRET>!g; }
   if ($need->{'gitlab-token'})  { $text =~ s!gl(?:pat|dtt|dpt|soat|ft|rt)-[A-Za-z0-9_\-]{20,}!<REDACTED_GITLAB_TOKEN>!g; }
   if ($need->{'npm-token'})     { $text =~ s!npm_[A-Za-z0-9]{36}!<REDACTED_NPM_TOKEN>!g; }
   if ($need->{'pypi-token'})    { $text =~ s!pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{50,}!<REDACTED_PYPI_TOKEN>!g; }
+  if ($need->{'openai-key'})    { $text =~ s!sk-(?:proj|svcacct)-[A-Za-z0-9_\-]{20,}!<REDACTED_OPENAI_KEY>!g; }
+  if ($need->{'anthropic-key'}) { $text =~ s!sk-ant-[A-Za-z0-9_\-]{20,}!<REDACTED_ANTHROPIC_KEY>!g; }
+  if ($need->{'huggingface-token'}) { $text =~ s!hf_[A-Za-z0-9]{20,}!<REDACTED_HUGGINGFACE_TOKEN>!g; }
+  if ($need->{'digitalocean-token'}) { $text =~ s!do[opr]_v1_[A-Za-z0-9]{40,}!<REDACTED_DIGITALOCEAN_TOKEN>!g; }
+  if ($need->{'age-secret-key'}) { $text =~ s!AGE-SECRET-KEY-1[0-9A-Z]{58}!<REDACTED_AGE_SECRET_KEY>!g; }
   if ($need->{'slack-webhook'}) { $text =~ s!(hooks\.slack\.com/services/T[0-9A-Z]{7,}/B[0-9A-Z]{7,}/)[0-9a-zA-Z]{20,}!$1<REDACTED_SLACK_WEBHOOK>!g; }
   if ($need->{'discord-webhook'}) { $text =~ s!(discord(?:app)?\.com/api/webhooks/[0-9]{15,}/)[0-9A-Za-z_\-]{60,}!$1<REDACTED_DISCORD_WEBHOOK>!g; }
   if ($need->{'k8s-token'})     { $text =~ s!k8s-aws-v1\.[A-Za-z0-9\/+=._\-]{40,}!<REDACTED_K8S_TOKEN>!g; }
@@ -78,7 +86,11 @@ sub redact_text {
   if ($need->{'url-credential'}) {
     $text =~ s!((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis(?:s)?|amqps?|kafka|ldap|ldaps|ftps?|https?|jdbc:[a-z0-9]+|memcached|elasticsearch):\/\/[^\s\/@:"\x27<>]*:)[^\s\/@"\x27<>]{8,}@!$1<REDACTED_URL_CREDENTIAL>@!gi;
   }
+  if ($need->{'basic-auth'}) {
+    $text =~ s/(Authorization[[:space:]]*:[[:space:]]*Basic[[:space:]]+)[A-Za-z0-9+\/=]{20,}/$1<REDACTED_BASIC_AUTH>/gi;
+  }
   if ($need->{'azure-storage-key'}) { $text =~ s!AccountKey=[A-Za-z0-9\/+]{60,}={0,2}!AccountKey=<REDACTED_AZURE_STORAGE_KEY>!g; }
+  if ($need->{'azure-shared-access-key'}) { $text =~ s!SharedAccessKey=[A-Za-z0-9\/+]{30,}={0,2}!SharedAccessKey=<REDACTED_AZURE_SHARED_ACCESS_KEY>!g; }
   if ($need->{'azure-sas'}) {
     # Only the signature value is replaced, so the rest of the URL still reads as a URL.
     $text =~ s!((?:core\.windows\.net|azureedge\.net)[^\n"']*?sig(?:=|%3D))[A-Za-z0-9%+/=]{20,}!$1<REDACTED_AZURE_SAS_TOKEN>!g;

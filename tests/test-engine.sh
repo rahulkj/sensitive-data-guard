@@ -363,6 +363,41 @@ else
   ok "customer-name finding masks the name"
 fi
 
+
+echo "== detection: new token families / key shapes"
+aws_sts()     { printf 'ASIA%s' 'ABCDEFGHIJKLMNOP'; }
+gcp_secret()  { printf 'GOCSPX-%s' 'AbCdEfGhIjKlMnOpQrStUvWx'; }
+azure_sak()   { printf 'Endpoint=sb://x.servicebus.windows.net/;SharedAccessKeyName=Root;SharedAccessKey=%s' 'Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9v'; }
+openai_key()  { printf 'sk-proj-%s' 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'; }
+anthropic_key(){ printf 'sk-ant-%s' 'api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'; }
+hf_token()    { printf 'hf_%s' 'AbCdEfGhIjKlMnOpQrStUv'; }
+do_token()    { printf 'dop_v1_%s' 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef012345'; }
+age_key()     { printf '%s%s' 'AGE-SECRET-KEY-' '1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KHC6'; }
+putty_key()   { printf '%s%d: ssh-rsa' 'PuTTY-User-Key-File-' '2'; }
+basic_auth()  { printf 'Authorization: Basic %s' 'dXNlcjpodW50ZXIyaHVudGVyMg=='; }
+
+expect_label "aws sts access key"      "$(aws_sts)" aws-key
+expect_label "gcp oauth client secret" "$(gcp_secret)" gcp-client-secret
+expect_label "azure shared access key" "$(azure_sak)" azure-shared-access-key
+expect_label "openai project key"      "$(openai_key)" openai-key
+expect_label "anthropic key"           "$(anthropic_key)" anthropic-key
+expect_label "huggingface token"       "$(hf_token)" huggingface-token
+expect_label "digitalocean token"      "$(do_token)" digitalocean-token
+expect_label "age secret key"          "$(age_key)" age-secret-key
+expect_label "putty private key header" "$(putty_key)" private-key
+expect_label "basic auth header"       "$(basic_auth)" basic-auth
+
+echo "== redaction: new token families / key shapes"
+redact_and_rescan "redact aws sts key"      "key = $(aws_sts)" aws-key
+redact_and_rescan "redact gcp client secret" "secret=$(gcp_secret)" gcp-client-secret
+redact_and_rescan "redact azure shared key"  "$(azure_sak)" azure-shared-access-key
+redact_and_rescan "redact openai key"        "OPENAI_API_KEY=$(openai_key)" openai-key
+redact_and_rescan "redact anthropic key"     "key: $(anthropic_key)" anthropic-key
+redact_and_rescan "redact hf token"          "HF_TOKEN=$(hf_token)" huggingface-token
+redact_and_rescan "redact digitalocean token" "do=$(do_token)" digitalocean-token
+redact_and_rescan "redact age secret key"    "$(age_key)" age-secret-key
+redact_and_rescan "redact basic auth"        "$(basic_auth)" basic-auth
+
 echo "== entropy rule is opt-in"
 printf 'blob = "Kj8pQ2vLmN4kR7wT9yU3zA1bC6dE0fG"\n' > "$TMP/ent.txt"
 got="$(SDG_PATHS_FILE="$TMP/e1.tsv" perl "$SCAN" files < <(printf '%s\n' "$TMP/ent.txt") 2>/dev/null | cut -f3 | sort -u | paste -sd, -)"

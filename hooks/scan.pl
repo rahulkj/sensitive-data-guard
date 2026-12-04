@@ -67,8 +67,15 @@ my @LABELS = qw(
   pypi-token
   google-api-key
   gcp-oauth-token
+  gcp-client-secret
   azure-storage-key
+  azure-shared-access-key
   azure-sas
+  openai-key
+  anthropic-key
+  huggingface-token
+  digitalocean-token
+  age-secret-key
   jfrog-api-key
   jfrog-access-token
   k8s-token
@@ -76,6 +83,7 @@ my @LABELS = qw(
   ansible-vault
   credential-assignment
   url-credential
+  basic-auth
   high-entropy
   public-ip
   private-ip
@@ -125,7 +133,8 @@ my @PREFIXED = (
   [ 'google-api-key',     qr/AIza[A-Za-z0-9_\-]{30,}/ ],
   [ 'jfrog-api-key',      qr/AKCp[a-zA-Z0-9]{10,}/ ],
   [ 'jfrog-access-token', qr/cmVmdGtu[A-Za-z0-9]{10,}/ ],
-  [ 'aws-key',            qr/AKIA[0-9A-Z]{16}/ ],
+  # AKIA = long-lived access key, ASIA = temporary STS credential. Same sensitivity.
+  [ 'aws-key',            qr/(?:AKIA|ASIA)[0-9A-Z]{16}/ ],
   # The 12-digit account ID inside an ARN: not a credential on its own, but it identifies
   # the customer and is how a leaked key gets attributed. The repeated region/service pair
   # matters because the real shape is arn:aws:iam::123456789012:... - note the empty region.
@@ -133,10 +142,15 @@ my @PREFIXED = (
   # GCP OAuth access tokens, as used by gcloud and most Google APIs. Distinctive prefix,
   # so no false-positive risk.
   [ 'gcp-oauth-token',    qr/ya29\.[A-Za-z0-9_\-]{20,}/ ],
+  # Google OAuth client secret. Distinctive prefix, no false-positive risk.
+  [ 'gcp-client-secret',  qr/GOCSPX-[A-Za-z0-9_\-]{20,}/ ],
   # Azure storage account keys. They appear as `AccountKey=<base64>` inside connection
   # strings (appsettings.json, docker-compose, Terraform output) with no credential keyword
   # anywhere near them, so the generic assignment rule never sees them.
   [ 'azure-storage-key',  qr/AccountKey=[A-Za-z0-9\/+]{60,}={0,2}/ ],
+  # Azure Service Bus/Event Hub/IoT Hub connection-string key. Same shape/risk as
+  # AccountKey, different field name - and also appears with no credential keyword nearby.
+  [ 'azure-shared-access-key', qr/SharedAccessKey=[A-Za-z0-9\/+]{30,}={0,2}/ ],
   # Azure SAS signatures: a query parameter that grants access to a blob container or
   # Service Bus queue. Scoped to the shapes Azure actually emits - a storage host, or the
   # SharedAccessSignature parameter - so it can't collide with a webhook's `sig=`. The
@@ -153,6 +167,18 @@ my @PREFIXED = (
   [ 'gitlab-token',       qr{gl(?:pat|dtt|dpt|soat|ft|rt)-[A-Za-z0-9_\-]{20,}} ],
   [ 'npm-token',          qr{npm_[A-Za-z0-9]{36}} ],
   [ 'pypi-token',         qr{pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{50,}} ],
+  # OpenAI API keys (project/service account forms). The legacy `sk-<48 chars>` form is
+  # intentionally not matched here because it is ambiguous with other vendors; the modern
+  # prefixed forms are distinctive.
+  [ 'openai-key',         qr/sk-(?:proj|svcacct)-[A-Za-z0-9_\-]{20,}/ ],
+  # Anthropic API keys.
+  [ 'anthropic-key',      qr/sk-ant-[A-Za-z0-9_\-]{20,}/ ],
+  # Hugging Face access tokens.
+  [ 'huggingface-token',  qr/hf_[A-Za-z0-9]{20,}/ ],
+  # DigitalOcean personal access / OAuth / refresh tokens.
+  [ 'digitalocean-token', qr/do[opr]_v1_[A-Za-z0-9]{40,}/ ],
+  # age encryption secret keys (the private key, not the public recipient).
+  [ 'age-secret-key',     qr/AGE-SECRET-KEY-1[0-9A-Z]{58}/ ],
   # Kubernetes: the EKS bearer token, and the base64 key/cert fields of a kubeconfig that
   # has been inlined into a chart, a CI variable or a ConfigMap.
   [ 'ansible-vault',      qr/\$ANSIBLE_VAULT;\d+\.\d+;[A-Za-z0-9]+/ ],
@@ -376,7 +402,7 @@ sub emit_findings {
 my $PREFILTER = do {
   my $alts = qr{
     -----BEGIN
-    | AKIA
+    | AKIA | ASIA
     | AKCp
     | cmVmdGtu
     | eyJ
@@ -384,20 +410,27 @@ my $PREFILTER = do {
     | github_pat_
     | xox [baprse] -
     | sk_ (?: live | test ) _
+    | sk- (?: proj | svcacct | ant ) -
     | SG \.
     | AIza
     | ya29 \.
-    | AccountKey =
+    | GOCSPX-
+    | AccountKey = | SharedAccessKey =
     | core \. windows \. net | azureedge \. net
     | SharedAccessSignature
     | sig
     | hooks \. slack \. com | discord (?: app )? \. com
     | gl (?: pat | dtt | dpt | soat | ft | rt ) -
     | npm_ | pypi-AgEIcHlwaS5vcmc
+    | hf_
+    | do [opr] _v1_
+    | AGE-SECRET-KEY-1
     | arn : aws
     | k8s-aws-v1 \.
     | ANSIBLE_VAULT
+    | PuTTY-User-Key-File-
     | -data
+    | Authorization
     | secret | token | key | passw | access
     | @
     | :\/\/
@@ -431,6 +464,9 @@ sub scan_line {
   $LINE_KEY = ($text =~ /\A[ \t]*"?([A-Za-z0-9_.\-]+)"?[ \t]*[:=]/) ? $1 : '';
 
   if ($text =~ /-----BEGIN[ A-Z]*PRIVATE KEY-----/) { hit('private-key', $&); }
+  # PuTTY private key files start with this header; they carry key material even without a
+  # PEM BEGIN block.
+  if ($text =~ /PuTTY-User-Key-File-\d+:/) { hit('private-key', $&); }
 
   for my $p (@PREFIXED) {
     my ($label, $re) = @$p;
@@ -458,6 +494,11 @@ sub scan_line {
     # The email rule would otherwise also match the password@host tail of the same URL,
     # reporting a connection string as an email and rewriting the URL out of shape.
     $IN_URL = 1;
+  }
+
+  # HTTP Basic auth header carries base64(user:password). Distinctive in this form.
+  if ($text =~ /Authorization[[:space:]]*:[[:space:]]*Basic[[:space:]]+([A-Za-z0-9+\/=]{20,})/i) {
+    hit('basic-auth', $1);
   }
 
   # Generic credential assignment. No word-boundary on the keyword: it only needs to be
@@ -776,9 +817,10 @@ if ($mode eq 'blobs') {
     my $path = $path_of{$sha};
     next unless defined $path;
     my $idx = $idx_of_path{$path};
+    if (path_ignored($path)) { $skipped++; next; }
 
     reset_line();
-    my $binary = ($content =~ /\x00/ && $content =~ /\x00/ ? 1 : 0);
+    my $binary = (index($content, "\0") != -1);
     if ($size > $max_blob) {
       $skipped++;
       $content = '';

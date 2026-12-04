@@ -186,11 +186,96 @@ scan_repo_blobs() {
   # deterministic.
   awk '{ if (!seen[$1]++) { i++; print $1 "\t" ($2 == "" ? "(no path)" : $2) } }' \
     "$SDG_WORK/objects" > "$SDG_WORK/blobmap"
+  [ -s "$SDG_WORK/blobmap" ] || return 1
 
-  SDG_BLOBMAP="$SDG_WORK/blobmap" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
-    perl "$SDG_SCAN" blobs \
-      < <(cut -f1 "$SDG_WORK/blobmap" | git cat-file --batch 2>/dev/null) \
-      > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log"
+  local jobs total_lines chunk i pid pids="" done_count=0
+  jobs=1
+  total_lines="$(wc -l < "$SDG_WORK/blobmap" 2>/dev/null || echo 0)"
+  total_lines="${total_lines//[[:space:]]/}"
+  case "$total_lines" in ''|*[!0-9]*) total_lines=0 ;; esac
+  # Parallelize only when there is enough work to amortize process startup.
+  if [ "$total_lines" -ge 200 ]; then
+    jobs="$(sdg_cpu_count)"
+  fi
+  [ "$jobs" -lt 1 ] && jobs=1
+
+  if [ "$jobs" -le 1 ]; then
+    SDG_BLOBMAP="$SDG_WORK/blobmap" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
+      perl "$SDG_SCAN" blobs \
+        < <(cut -f1 "$SDG_WORK/blobmap" | git cat-file --batch 2>/dev/null) \
+        > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log"
+  else
+    sdg_progress 0 "$jobs" "$SDG_PREFIX: scanning blobs"
+    # Round-robin split so chunks are evenly sized without a second pass.
+    awk -v n="$jobs" -v d="$SDG_WORK" '{ f = ((NR - 1) % n) + 1; print > (d "/blobmap." f) }' \
+      "$SDG_WORK/blobmap"
+
+    i=1
+    while [ "$i" -le "$jobs" ]; do
+      if [ -s "$SDG_WORK/blobmap.$i" ]; then
+        (
+          SDG_BLOBMAP="$SDG_WORK/blobmap.$i" SDG_PATHS_FILE="$SDG_WORK/paths.$i.tsv" \
+            perl "$SDG_SCAN" blobs \
+              < <(cut -f1 "$SDG_WORK/blobmap.$i" | git cat-file --batch 2>/dev/null) \
+              > "$SDG_WORK/findings.$i.tsv" 2>> "$SDG_WORK/engine.log.$i"
+        ) &
+        pids="$pids $!"
+      fi
+      i=$((i+1))
+    done
+
+    for pid in $pids; do
+      wait "$pid"
+      done_count=$((done_count + 1))
+      sdg_progress "$done_count" "$jobs" "$SDG_PREFIX: scanning blobs"
+    done
+    printf '\n'
+    cat "$SDG_WORK"/engine.log.* >> "$SDG_WORK/engine.log" 2>/dev/null || true
+
+    # Merge worker outputs. Each worker built its own local idx space, so remap findings
+    # through a global path->idx map. This keeps the fixed TSV schema intact.
+    perl -e '
+      use strict; use warnings;
+      my $work = shift @ARGV;
+      my $n = shift @ARGV;
+      my @paths; my %gidx;
+      my $outp = "$work/paths.tsv";
+      open my $po, ">", $outp or die $!;
+      my $outf = "$work/findings.tsv";
+      open my $fo, ">", $outf or die $!;
+      for (my $i = 1; $i <= $n; $i++) {
+        my $pfile = "$work/paths.$i.tsv";
+        my $ffile = "$work/findings.$i.tsv";
+        my @l2g;
+        if (open my $ph, "<", $pfile) {
+          while (my $line = <$ph>) {
+            chomp $line;
+            next if $line eq "";
+            my ($idx, $path) = split(/\t/, $line, 2);
+            next unless defined $path;
+            if (!exists $gidx{$path}) { $gidx{$path} = scalar @paths; push @paths, $path; }
+            $l2g[$idx] = $gidx{$path};
+          }
+          close $ph;
+        }
+        if (open my $fh, "<", $ffile) {
+          while (my $line = <$fh>) {
+            chomp $line;
+            next if $line eq "";
+            my @c = split(/\t/, $line, -1);
+            next unless @c >= 9;
+            my $g = $l2g[$c[0]];
+            next unless defined $g;
+            $c[0] = $g;
+            print $fo join("\t", @c), "\n";
+          }
+          close $fh;
+        }
+      }
+      for (my $i = 0; $i < @paths; $i++) { print $po $i, "\t", $paths[$i], "\n"; }
+      close $po; close $fo;
+    ' "$SDG_WORK" "$jobs"
+  fi
 
   # The filename pass still runs on top, so a credential-bearing path is caught even when
   # the object list gave us no readable content for it.
@@ -306,10 +391,11 @@ if [ "$MODE" = "repo" ]; then
   if [ -s "$SDG_WORK/objects" ] || git rev-list --objects --all >/dev/null 2>&1; then
     note "$SDG_PREFIX: scanning every blob ever committed to this repo..."
     if scan_repo_blobs; then
-      blob_count="$(grep -o 'sdg-blobs=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | tail -1 | cut -d= -f2)"
+      blob_count="$(grep -o 'sdg-blobs=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | awk -F= '{s+=$2} END {print s+0}')"
       case "$blob_count" in ''|*[!0-9]*) blob_count=0 ;; esac
-      skipped="$(grep -o 'sdg-skipped=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | tail -1 | cut -d= -f2)"
-      [ -n "${skipped:-}" ] && [ "$skipped" != "0" ] && TRUNCATED=1
+      skipped="$(grep -o 'sdg-skipped=[0-9]*' "$SDG_WORK/engine.log" 2>/dev/null | awk -F= '{s+=$2} END {print s+0}')"
+      case "$skipped" in ''|*[!0-9]*) skipped=0 ;; esac
+      [ "$skipped" != "0" ] && TRUNCATED=1
       attribute_commits
     fi
   fi
@@ -320,10 +406,64 @@ elif [ "$MODE" = "path" ]; then
   # on stdin, so there is no diff to synthesize and no paths.list indirection. The path list
   # is relative to ROOT, so the scan has to run from there too - otherwise every open() of a
   # relative path fails and the folder silently scans as empty.
-  ( cd "$ROOT" \
-      && SDG_LOCAL_IGNORE_FILE=".sdgignore" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
-         perl "$SDG_SCAN" files < "$SDG_WORK/paths.list" \
-         > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log" )
+  jobs=1
+  if [ "$path_count" -ge 200 ]; then
+    jobs="$(sdg_cpu_count)"
+  fi
+  [ "$jobs" -lt 1 ] && jobs=1
+  if [ "$jobs" -le 1 ]; then
+    ( cd "$ROOT" \
+        && SDG_LOCAL_IGNORE_FILE=".sdgignore" SDG_PATHS_FILE="$SDG_WORK/paths.tsv" \
+           perl "$SDG_SCAN" files < "$SDG_WORK/paths.list" \
+           > "$SDG_WORK/findings.tsv" 2>> "$SDG_WORK/engine.log" )
+  else
+    sdg_progress 0 "$jobs" "$SDG_PREFIX: scanning files"
+    awk -v n="$jobs" -v d="$SDG_WORK" '{ f = ((NR - 1) % n) + 1; print > (d "/paths." f ".list") }' \
+      "$SDG_WORK/paths.list"
+    i=1
+    pids=""
+    done_count=0
+    while [ "$i" -le "$jobs" ]; do
+      if [ -s "$SDG_WORK/paths.$i.list" ]; then
+        (
+          cd "$ROOT" \
+            && SDG_LOCAL_IGNORE_FILE=".sdgignore" SDG_PATHS_FILE="$SDG_WORK/paths.$i.tsv" \
+               perl "$SDG_SCAN" files < "$SDG_WORK/paths.$i.list" \
+               > "$SDG_WORK/findings.$i.tsv" 2>> "$SDG_WORK/engine.log.$i"
+        ) &
+        pids="$pids $!"
+      fi
+      i=$((i+1))
+    done
+    for pid in $pids; do
+      wait "$pid"
+      done_count=$((done_count + 1))
+      sdg_progress "$done_count" "$jobs" "$SDG_PREFIX: scanning files"
+    done
+    printf '\n'
+    cat "$SDG_WORK"/engine.log.* >> "$SDG_WORK/engine.log" 2>/dev/null || true
+    perl -e '
+      use strict; use warnings;
+      my $work = shift @ARGV; my $n = shift @ARGV;
+      my @paths; my %gidx;
+      open my $po, ">", "$work/paths.tsv" or die $!;
+      open my $fo, ">", "$work/findings.tsv" or die $!;
+      for (my $i = 1; $i <= $n; $i++) {
+        my $pfile = "$work/paths.$i.tsv"; my $ffile = "$work/findings.$i.tsv";
+        my @l2g;
+        if (open my $ph, "<", $pfile) {
+          while (my $line = <$ph>) { chomp $line; next if $line eq ""; my ($idx,$path)=split(/\t/,$line,2); next unless defined $path; if(!exists $gidx{$path}){$gidx{$path}=scalar @paths; push @paths,$path;} $l2g[$idx]=$gidx{$path}; }
+          close $ph;
+        }
+        if (open my $fh, "<", $ffile) {
+          while (my $line = <$fh>) { chomp $line; next if $line eq ""; my @c=split(/\t/,$line,-1); next unless @c>=9; my $g=$l2g[$c[0]]; next unless defined $g; $c[0]=$g; print $fo join("\t",@c),"\n"; }
+          close $fh;
+        }
+      }
+      for (my $i=0;$i<@paths;$i++){ print $po $i,"\t",$paths[$i],"\n"; }
+      close $po; close $fo;
+    ' "$SDG_WORK" "$jobs"
+  fi
 else
   collect_content || true
   if [ -s "$SDG_WORK/diff.txt" ]; then
@@ -353,7 +493,13 @@ if [ ! -s "$SDG_WORK/findings.tsv" ]; then
     echo "$SDG_PREFIX: clean - no findings in $MODE."
     [ "$MODE" = "repo" ] && [ "${blob_count:-0}" -gt 0 ] && \
       echo "  Scanned ${blob_count} blob(s) - every version of every file ever committed."
-    [ "$TRUNCATED" = "1" ] && echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+    if [ "$TRUNCATED" = "1" ]; then
+    if [ "$MODE" = "repo" ] && [ "${skipped:-0}" != "0" ]; then
+      echo "  Note: skipped ${skipped} oversized/ignored blob(s) (see SDG_MAX_BLOB_BYTES / .sdgignore)."
+    else
+      echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+    fi
+  fi
   }
   sdg_workdir_free
   exit 0
@@ -364,7 +510,13 @@ if [ "$QUIET" != "1" ]; then
   if [ "$MODE" = "repo" ] && [ "${blob_count:-0}" -gt 0 ]; then
     echo "$SDG_PREFIX: scanned ${blob_count} blob(s) - every version of every file ever committed."
   fi
-  [ "$TRUNCATED" = "1" ] && echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+  if [ "$TRUNCATED" = "1" ]; then
+    if [ "$MODE" = "repo" ] && [ "${skipped:-0}" != "0" ]; then
+      echo "  Note: skipped ${skipped} oversized/ignored blob(s) (see SDG_MAX_BLOB_BYTES / .sdgignore)."
+    else
+      echo "  Note: only the newest $MAX_COMMITS commits were scanned (--max-commits)."
+    fi
+  fi
   repo_guidance
 fi
 
